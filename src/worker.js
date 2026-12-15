@@ -55,8 +55,8 @@ export class Game extends DurableObject {
 
     if (p.startsWith("/api/host/")) {
       const key = this.env.HOST_KEY;
-      if (!key) return J({ error: "ยังไม่ได้ตั้งค่า HOST_KEY ใน Cloudflare" }, 503);
-      if (req.headers.get("x-host-key") !== key) return J({ error: "รหัสพิธีกรไม่ถูกต้อง" }, 401);
+      if (!key) return J({ error: "ຍັງບໍ່ໄດ້ຕັ້ງຄ່າ HOST_KEY ໃນ Cloudflare" }, 503);
+      if (req.headers.get("x-host-key") !== key) return J({ error: "ລະຫັດພິທີກອນບໍ່ຖືກຕ້ອງ" }, 401);
       if (p === "/api/host/check") return J({ ok: true });
       if (p === "/api/host/start" && m === "POST") return this.start();
       if (p === "/api/host/next" && m === "POST") return this.next();
@@ -66,7 +66,7 @@ export class Game extends DurableObject {
       }
       mm = p.match(/^\/api\/host\/player\/([a-z0-9]+)$/);
       if (mm && m === "DELETE") {
-        if (this.getGame()) return J({ error: "เกมเริ่มแล้ว ต้องล้างเกมก่อน" }, 409);
+        if (this.getGame()) return J({ error: "ເກມເລີ່ມແລ້ວ ຕ້ອງລ້າງເກມກ່ອນ" }, 409);
         this.sql.exec("DELETE FROM players WHERE id=?", mm[1]);
         return J({ ok: true });
       }
@@ -103,11 +103,11 @@ export class Game extends DurableObject {
   }
 
   register(b) {
-    if (!b) return J({ error: "ข้อมูลไม่ถูกต้อง" }, 400);
-    if (this.getGame()) return J({ error: "เกมเริ่มแล้ว ลงทะเบียนเพิ่มไม่ได้" }, 409);
+    if (!b) return J({ error: "ຂໍ້ມູນບໍ່ຖືກຕ້ອງ" }, 400);
+    if (this.getGame()) return J({ error: "ເກມເລີ່ມແລ້ວ ລົງທະບຽນເພີ່ມບໍ່ໄດ້" }, 409);
     const name = String(b.name || "").trim().slice(0, 30);
-    if (!name) return J({ error: "ใส่ชื่อก่อน" }, 400);
-    if ((b.pic && !okImg(b.pic)) || (b.gift && !okImg(b.gift))) return J({ error: "รูปไม่ถูกต้อง" }, 400);
+    if (!name) return J({ error: "ໃສ່ຊື່ກ່ອນ" }, 400);
+    if ((b.pic && !okImg(b.pic)) || (b.gift && !okImg(b.gift))) return J({ error: "ຮູບບໍ່ຖືກຕ້ອງ" }, 400);
     const now = Date.now();
 
     const own = b.id && b.token ? this.sql.exec("SELECT token FROM players WHERE id=?", String(b.id)).toArray()[0] : null;
@@ -119,17 +119,17 @@ export class Game extends DurableObject {
       return J({ id: b.id, token: b.token });
     }
 
-    if (!b.pic || !b.gift) return J({ error: "ต้องมีรูปตัวเองและรูปของขวัญ" }, 400);
-    if (this.sql.exec("SELECT COUNT(*) AS c FROM players").toArray()[0].c >= 80) return J({ error: "ผู้เข้าร่วมเต็มแล้ว" }, 409);
+    if (!b.pic || !b.gift) return J({ error: "ຕ້ອງມີຮູບຕົນເອງ ແລະ ຮູບຂອງຂວັນ" }, 400);
+    if (this.sql.exec("SELECT COUNT(*) AS c FROM players").toArray()[0].c >= 80) return J({ error: "ຜູ້ເຂົ້າຮ່ວມເຕັມແລ້ວ" }, 409);
     const id = rid(), token = rid() + rid();
     this.sql.exec("INSERT INTO players VALUES(?,?,?,?,?,?,?)", id, token, name, b.pic, b.gift, now, now);
     return J({ id, token });
   }
 
   start() {
-    if (this.getGame()) return J({ error: "เกมเริ่มไปแล้ว" }, 409);
+    if (this.getGame()) return J({ error: "ເກມເລີ່ມໄປແລ້ວ" }, 409);
     const ids = this.sql.exec("SELECT id FROM players ORDER BY t").toArray().map((r) => r.id);
-    if (ids.length < 3) return J({ error: "ต้องมีอย่างน้อย 3 คน" }, 400);
+    if (ids.length < 3) return J({ error: "ຕ້ອງມີຢ່າງໜ້ອຍ 3 ຄົນ" }, 400);
     // วงกลมเดียว: คนที่ i ได้ของขวัญของคนที่ i+1 และคนสุดท้ายได้ของคนแรก (ไม่มีใครได้ของตัวเอง)
     const order = shuffle(ids);
     const assign = {};
@@ -141,8 +141,8 @@ export class Game extends DurableObject {
   // พิธีกรเรียกคิวคนต่อไป
   next() {
     const g = this.getGame();
-    if (!g) return J({ error: "ยังไม่ได้เริ่มเกม" }, 409);
-    if (g.called > g.step) return J({ error: "รอเจ้าของคิวเปิดกล่องก่อน" }, 409);
+    if (!g) return J({ error: "ຍັງບໍ່ໄດ້ເລີ່ມເກມ" }, 409);
+    if (g.called > g.step) return J({ error: "ລໍເຈົ້າຂອງຄິວເປີດກ່ອງກ່ອນ" }, 409);
     if (g.called < g.order.length) {
       g.called++; // คิวแรก = สุ่ม, คิวต่อไป = เจ้าของของขวัญที่เพิ่งได้
       g.callAt = Date.now();
@@ -154,7 +154,7 @@ export class Game extends DurableObject {
   // เจ้าของคิวกดเปิดกล่องเอง (ใช้ id+token) หรือพิธีกรกดแทน (ใช้ x-host-key)
   open(b, key) {
     const g = this.getGame();
-    if (!g || g.called <= g.step) return J({ error: "ยังไม่ถึงคิวเปิดกล่อง" }, 409);
+    if (!g || g.called <= g.step) return J({ error: "ຍັງບໍ່ຮອດຄິວເປີດກ່ອງ" }, 409);
     const cur = g.order[g.step];
     const host = !!this.env.HOST_KEY && key === this.env.HOST_KEY;
     let mine = false;
@@ -162,7 +162,7 @@ export class Game extends DurableObject {
       const r = this.sql.exec("SELECT token FROM players WHERE id=?", cur).toArray()[0];
       mine = !!r && r.token === b.token;
     }
-    if (!host && !mine) return J({ error: "ยังไม่ถึงคิวของคุณ" }, 403);
+    if (!host && !mine) return J({ error: "ຍັງບໍ່ຮອດຄິວຂອງເຈົ້າ" }, 403);
     g.step++;
     g.openAt = Date.now();
     this.setGame(g);

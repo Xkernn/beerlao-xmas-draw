@@ -72,6 +72,8 @@ h3{font:700 22px Kanit,sans-serif;margin:0 0 12px;color:var(--gold2)}
 .boom .bd{animation:bdpop .5s ease-out forwards}
 @keyframes lidfly{to{transform:translate(-40px,-230px) rotate(-55deg);opacity:0}}
 @keyframes bdpop{40%{transform:scale(1.25)}to{transform:scale(1.55);opacity:0}}
+.stage.tense img{animation:tns .45s ease-in-out infinite}
+@keyframes tns{50%{transform:scale(1.05)}}
 .fw{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .stage .own{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:8px;font:500 19px Kanit,sans-serif;color:#d6e8da}
 .stage .own img{width:54px;height:54px;aspect-ratio:1;margin:0;border-radius:50%;border:3px solid var(--gold2)}
@@ -82,7 +84,7 @@ h3{font:700 22px Kanit,sans-serif;margin:0 0 12px;color:var(--gold2)}
 @keyframes namepop{from{transform:scale(.2);opacity:0}}
 footer{text-align:center;margin-top:34px}
 .hide{display:none!important}
-@media (prefers-reduced-motion:reduce){.bubbles,.fall,.pt,.fw{display:none}.shake,.shake2{animation:none}.stage.win img{animation:none}}
+@media (prefers-reduced-motion:reduce){.bubbles,.fall,.pt,.fw{display:none}.shake,.shake2,.stage.tense img{animation:none}.stage.win img{animation:none}}
 </style>
 </head>
 <body>
@@ -208,9 +210,14 @@ function renderAll(){
  renderReg();renderPlayers();renderHost();renderResults()}
 
 /* ---------- เกม / แอนิเมชัน ---------- */
-async function spin(list,which,finalId,show,n0){
- const n=(n0||24)+Math.floor(Math.random()*list.length),fi=list.findIndex(p=>p.id===finalId);
- for(let k=0;k<n;k++){show(list[k<n-1?Math.floor(Math.random()*list.length):fi],false);await sleep(55+k*k*.6)}
+async function spin(list,which,finalId,show,n0,tail,hint){
+ const n=(n0||24)+Math.floor(Math.random()*list.length),fi=list.findIndex(p=>p.id===finalId),rnd=()=>Math.floor(Math.random()*list.length);
+ for(let k=0;k<n;k++){show(list[(k<n-1||tail)?rnd():fi],false);await sleep(55+k*k*.6)}
+ // ช่วงลุ้น: ไล่ช้าลงทีละคน หลอกให้ลุ้นก่อนหยุดจริง
+ for(let i=0;i<(tail||0);i++){
+  if(hint)hint(i);let j;do{j=rnd()}while(list.length>1&&j===fi);
+  show(list[j],false);await sleep(550+i*300)}
+ if(tail){if(hint)hint(tail);await sleep(900)}
  show(list[fi],true)}
 function confetti(){const s=$("stage"),a=["🎁","❄️","⭐","🎄","🍺","✨"];
  for(let i=0;i<30;i++){const f=el("span","fall",a[i%a.length]);f.style.left=Math.random()*95+"%";f.style.animationDelay=Math.random()*.9+"s";s.appendChild(f);setTimeout(()=>f.remove(),4200)}}
@@ -246,7 +253,8 @@ async function animateCall(n){
  st.classList.remove("win");hideOwn();$("boxWrap").classList.add("hide");im.classList.remove("hide");
  if(n===1){
   lb.textContent="ใครจะได้เปิดกล่องเป็นคนแรก...";
-  await spin(list,null,gid,(p,d)=>{im.src=imgUrl(p,"pic");nm.textContent=p.name;nm.className="nm"+(d?" win":"")})
+  await spin(list,null,gid,(p,d)=>{im.src=imgUrl(p,"pic");nm.textContent=p.name;nm.className="nm"+(d?" win":"")},22,3,i=>{st.classList.add("tense");lb.textContent=["เกือบแล้ว...","ใครน้า...","ลุ้นหน่อย...","ใกล้แล้ว!"][i]||""});
+  st.classList.remove("tense")
  }else{ // ได้ของขวัญของใคร คนนั้นเป็นคิวต่อไป
   await sleep(1800);im.src=imgUrl(gv,"pic");nm.textContent=gv.name;nm.className="nm win pop"}
  lb.textContent="ถึงคิว "+gv.name+" แล้ว กดเปิดกล่องของขวัญ 🎁";st.classList.add("win");await sleep(500);
@@ -263,7 +271,8 @@ async function animateOpen(n){
  bx.className="gbox shake2";lb.textContent="ลุ้นๆๆๆ!";await sleep(1200);
  bx.className="gbox boom";burst(st);await sleep(450);
  bw.classList.add("hide");im.classList.remove("hide");lb.textContent="กำลังสุ่มของขวัญ...";nm.textContent="???";nm.className="nm";
- await spin(list,null,x.o,(p,d)=>{im.src=imgUrl(p,"gift");nm.textContent=d?ow.name:"???";nm.className="nm"+(d?" win pop":"")},10);
+ await spin(list,null,x.o,(p,d)=>{im.src=imgUrl(p,"gift");nm.textContent=d?ow.name:"???";nm.className="nm"+(d?" win pop":"")},18,3,i=>{st.classList.add("tense");lb.textContent=["กำลังสุ่มของขวัญ...","ของใครน้า...","ลุ้นๆ...","ใกล้แล้ว!"][i]||""});
+ st.classList.remove("tense");
  lb.textContent=gv.name+" ได้ของขวัญของ";showOwn(ow);st.classList.add("win");confetti();fireworks(st);await sleep(2400);
  if(n===S.game.total){lb.textContent="ครบทุกคนแล้ว! สุขสันต์วันคริสต์มาส 🎄";confetti();fireworks(st);await sleep(2800)}
  vis=n;busy=false;renderAll();maybeAnimate()}

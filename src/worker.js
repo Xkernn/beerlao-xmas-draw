@@ -85,6 +85,7 @@ export class Game extends DurableObject {
         called: g.called,
         total: g.order.length,
         current: g.called > g.step ? g.order[g.step] : null,
+        upcoming: g.step > 0 && g.called === g.step && g.step < g.order.length ? g.order[g.step] : null,
         callAge: Date.now() - g.callAt,
         openAge: Date.now() - g.openAt,
         revealed: g.order.slice(0, g.step).map((x) => ({ g: x, o: g.assign[x] })),
@@ -142,10 +143,12 @@ export class Game extends DurableObject {
   next() {
     const g = this.getGame();
     if (!g) return J({ error: "ยังไม่ได้เริ่มเกม" }, 409);
-    if (g.called > 0) return J({ error: "คิวต่อไปจะถูกเรียกอัตโนมัติหลังเปิดกล่อง" }, 409);
-    g.called = 1; // สุ่มคนแรก
-    g.callAt = Date.now();
-    this.setGame(g);
+    if (g.called > g.step) return J({ error: "รอเจ้าของคิวเปิดกล่องก่อน" }, 409);
+    if (g.called < g.order.length) {
+      g.called++; // คิวแรก = สุ่ม, คิวต่อไป = เจ้าของของขวัญที่เพิ่งได้
+      g.callAt = Date.now();
+      this.setGame(g);
+    }
     return J({ ok: true });
   }
 
@@ -163,10 +166,6 @@ export class Game extends DurableObject {
     if (!host && !mine) return J({ error: "ยังไม่ถึงคิวของคุณ" }, 403);
     g.step++;
     g.openAt = Date.now();
-    if (g.step < g.order.length) {
-      g.called = g.step + 1; // เจ้าของของขวัญที่เพิ่งได้ = คิวต่อไป
-      g.callAt = g.openAt;
-    }
     this.setGame(g);
     return J({ ok: true });
   }

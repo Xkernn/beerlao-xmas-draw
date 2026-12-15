@@ -78,6 +78,10 @@ h3{font:700 22px Kanit,sans-serif;margin:0 0 12px;color:var(--gold2)}
 .stage .own{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:8px;font:500 19px Kanit,sans-serif;color:#d6e8da}
 .stage .own img{width:54px;height:54px;aspect-ratio:1;margin:0;border-radius:50%;border:3px solid var(--gold2)}
 .res img.av{width:34px;height:34px;border-radius:50%;border:2px solid var(--gold);margin-left:-12px;vertical-align:bottom}
+.stage .own{gap:10px;margin-top:14px;font:500 18px Kanit,sans-serif;align-items:flex-start}
+.stage .own>div{display:flex;flex-direction:column;align-items:center;gap:4px;max-width:34%;line-height:1.2;word-break:break-word}
+.stage .own img{width:84px;height:84px;border-width:4px}
+.stage .own em{align-self:center;font-style:normal;color:var(--gold2);font-size:16px;max-width:26%;line-height:1.2}
 .pt{position:absolute;font-size:26px;pointer-events:none;animation:ptb 1.1s ease-out forwards}
 @keyframes ptb{from{transform:translate(-50%,-50%) scale(.4)}to{transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy))) scale(1.3);opacity:0}}
 .nm.pop{animation:namepop .6s cubic-bezier(.2,1.6,.4,1)}
@@ -111,7 +115,7 @@ footer{text-align:center;margin-top:34px}
 
  <section id="gameBox" class="hide">
   <div class="hostbar hide" id="openBar"><button class="big" id="openBtn">🎁 ถึงคิวคุณแล้ว! กดเปิดกล่องของขวัญ</button></div>
-  <div class="stage" id="stage"><div class="lbl" id="lbl"></div><div id="boxWrap" class="hide"><div class="gbox" id="gbox"><div class="lid"></div><div class="bd"></div></div></div><img id="simg" alt=""><div class="nm" id="snm"></div><div class="own hide" id="own"><img id="oimg" alt=""><span id="otx"></span></div></div>
+  <div class="stage" id="stage"><div class="lbl" id="lbl"></div><div id="boxWrap" class="hide"><div class="gbox" id="gbox"><div class="lid"></div><div class="bd"></div></div></div><img id="simg" alt=""><div class="nm" id="snm"></div><div class="own hide" id="own"><div><img id="oimg1" alt=""><span id="otx1"></span></div><em>ได้ของขวัญของ</em><div><img id="oimg" alt=""><span id="otx"></span></div></div></div>
   <div class="hostbar hide" id="nextBar"><button class="big" id="next">สุ่มคนต่อไป</button></div>
   <h3>ผลที่เฉลยแล้ว</h3><div id="results"></div>
  </section>
@@ -202,7 +206,7 @@ function renderHost(){
  $("nextBar").classList.toggle("hide",!(ok&&g));
  if(g){const waiting=g.called>g.step,done=g.step>=g.total,cp=pmap[g.current];
   $("next").disabled=busy||done;
-  $("next").textContent=done?"เฉลยครบทุกคนแล้ว 🎉":waiting?"เปิดกล่องแทน "+(cp?cp.name:""):"สุ่มคนแรก"}
+  $("next").textContent=done?"เฉลยครบทุกคนแล้ว 🎉":waiting?"เปิดกล่องแทน "+(cp?cp.name:""):(g.step?"ไปคิวต่อไป: "+(pmap[g.upcoming]?pmap[g.upcoming].name:""):"สุ่มคนแรก")}
  $("openBar").classList.toggle("hide",!(g&&!busy&&me&&g.current===me.id))}
 function renderAll(){
  pmap={};S.players.forEach(p=>pmap[p.id]=p);
@@ -221,7 +225,7 @@ async function spin(list,which,finalId,show,n0,tail,hint){
  show(list[fi],true)}
 function confetti(){const s=$("stage"),a=["🎁","❄️","⭐","🎄","🍺","✨"];
  for(let i=0;i<30;i++){const f=el("span","fall",a[i%a.length]);f.style.left=Math.random()*95+"%";f.style.animationDelay=Math.random()*.9+"s";s.appendChild(f);setTimeout(()=>f.remove(),4200)}}
-function showOwn(o){$("oimg").src=imgUrl(o,"pic");$("otx").textContent="ของขวัญชิ้นนี้เป็นของ "+o.name;$("own").classList.remove("hide")}
+function showOwn(o,g){$("oimg1").src=imgUrl(g,"pic");$("otx1").textContent=g.name;$("oimg").src=imgUrl(o,"pic");$("otx").textContent=o.name;$("own").classList.remove("hide")}
 function hideOwn(){$("own").classList.add("hide")}
 function fireworks(st){
  if(matchMedia("(prefers-reduced-motion:reduce)").matches)return;
@@ -245,7 +249,7 @@ function stageStatic(){
  if(g.called>g.step){const p=pmap[g.current];if(!p)return;im.classList.remove("hide");im.src=imgUrl(p,"pic");lb.textContent="ถึงคิวแล้ว รอกดเปิดกล่องของขวัญ 🎁";nm.textContent=p.name;nm.className="nm win";return}
  if(!g.step){lb.textContent="พร้อมแล้ว รอพิธีกรสุ่มคนแรก";im.classList.add("hide");nm.textContent="🎁";nm.className="nm";return}
  const x=g.revealed[g.step-1],gv=pmap[x.g],ow=pmap[x.o];if(!gv||!ow)return;
- im.classList.remove("hide");lb.textContent=gv.name+" ได้ของขวัญของ";im.src=imgUrl(ow,"gift");nm.textContent=ow.name;nm.className="nm win";showOwn(ow)}
+ im.classList.remove("hide");lb.textContent=gv.name+" ได้ของขวัญของ";im.src=imgUrl(ow,"gift");nm.textContent=ow.name;nm.className="nm win";showOwn(ow,gv)}
 async function animateCall(n){
  const gid=giverOf(n),gv=pmap[gid];if(!gv)return;
  busy=true;renderHost();
@@ -256,7 +260,7 @@ async function animateCall(n){
   await spin(list,null,gid,(p,d)=>{im.src=imgUrl(p,"pic");nm.textContent=p.name;nm.className="nm"+(d?" win":"")},22,3,i=>{st.classList.add("tense");lb.textContent=["เกือบแล้ว...","ใครน้า...","ลุ้นหน่อย...","ใกล้แล้ว!"][i]||""});
   st.classList.remove("tense")
  }else{ // ได้ของขวัญของใคร คนนั้นเป็นคิวต่อไป
-  await sleep(1800);im.src=imgUrl(gv,"pic");nm.textContent=gv.name;nm.className="nm win pop"}
+  await sleep(400);im.src=imgUrl(gv,"pic");nm.textContent=gv.name;nm.className="nm win pop"}
  lb.textContent="ถึงคิว "+gv.name+" แล้ว กดเปิดกล่องของขวัญ 🎁";st.classList.add("win");await sleep(500);
  busy=false;if(me&&gid===me.id&&navigator.vibrate)navigator.vibrate([250,120,250]);
  renderAll();maybeAnimate()}
@@ -273,7 +277,7 @@ async function animateOpen(n){
  bw.classList.add("hide");im.classList.remove("hide");lb.textContent="กำลังสุ่มของขวัญ...";nm.textContent="???";nm.className="nm";
  await spin(list,null,x.o,(p,d)=>{im.src=imgUrl(p,"gift");nm.textContent=d?ow.name:"???";nm.className="nm"+(d?" win pop":"")},18,3,i=>{st.classList.add("tense");lb.textContent=["กำลังสุ่มของขวัญ...","ของใครน้า...","ลุ้นๆ...","ใกล้แล้ว!"][i]||""});
  st.classList.remove("tense");
- lb.textContent=gv.name+" ได้ของขวัญของ";showOwn(ow);st.classList.add("win");confetti();fireworks(st);await sleep(2400);
+ lb.textContent=gv.name+" ได้ของขวัญของ";showOwn(ow,gv);st.classList.add("win");confetti();fireworks(st);await sleep(2400);
  if(n===S.game.total){lb.textContent="ครบทุกคนแล้ว! สุขสันต์วันคริสต์มาส 🎄";confetti();fireworks(st);await sleep(2800)}
  vis=n;busy=false;renderAll();maybeAnimate()}
 function maybeAnimate(){

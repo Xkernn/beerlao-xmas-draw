@@ -196,7 +196,7 @@ function renderHost(){
  $("nextBar").classList.toggle("hide",!(ok&&g));
  if(g){const waiting=g.called>g.step,done=g.step>=g.total,cp=pmap[g.current];
   $("next").disabled=busy||done;
-  $("next").textContent=done?"เฉลยครบทุกคนแล้ว 🎉":waiting?"เปิดกล่องแทน "+(cp?cp.name:""):(g.called?"เรียกคนต่อไป":"เรียกคนแรก")}
+  $("next").textContent=done?"เฉลยครบทุกคนแล้ว 🎉":waiting?"เปิดกล่องแทน "+(cp?cp.name:""):"สุ่มคนแรก"}
  $("openBar").classList.toggle("hide",!(g&&!busy&&me&&g.current===me.id))}
 function renderAll(){
  pmap={};S.players.forEach(p=>pmap[p.id]=p);
@@ -204,8 +204,8 @@ function renderAll(){
  renderReg();renderPlayers();renderHost();renderResults()}
 
 /* ---------- เกม / แอนิเมชัน ---------- */
-async function spin(list,which,finalId,show){
- const n=24+Math.floor(Math.random()*list.length),fi=list.findIndex(p=>p.id===finalId);
+async function spin(list,which,finalId,show,n0){
+ const n=(n0||24)+Math.floor(Math.random()*list.length),fi=list.findIndex(p=>p.id===finalId);
  for(let k=0;k<n;k++){show(list[k<n-1?Math.floor(Math.random()*list.length):fi],false);await sleep(55+k*k*.6)}
  show(list[fi],true)}
 function confetti(){const s=$("stage"),a=["🎁","❄️","⭐","🎄","🍺","✨"];
@@ -218,21 +218,25 @@ const giverOf=n=>{const g=S.game;return n<=g.step?g.revealed[n-1].g:g.current};
 function stageStatic(){
  const g=S.game,im=$("simg"),nm=$("snm"),lb=$("lbl");$("stage").classList.remove("win");$("boxWrap").classList.add("hide");
  if(g.called>g.step){const p=pmap[g.current];if(!p)return;im.classList.remove("hide");im.src=imgUrl(p,"pic");lb.textContent="ถึงคิวแล้ว รอกดเปิดกล่องของขวัญ 🎁";nm.textContent=p.name;nm.className="nm win";return}
- if(!g.step){lb.textContent="พร้อมแล้ว รอพิธีกรเรียกคนแรก";im.classList.add("hide");nm.textContent="🎁";nm.className="nm";return}
+ if(!g.step){lb.textContent="พร้อมแล้ว รอพิธีกรสุ่มคนแรก";im.classList.add("hide");nm.textContent="🎁";nm.className="nm";return}
  const x=g.revealed[g.step-1],gv=pmap[x.g],ow=pmap[x.o];if(!gv||!ow)return;
  im.classList.remove("hide");lb.textContent=gv.name+" ได้ของขวัญของ";im.src=imgUrl(ow,"gift");nm.textContent=ow.name;nm.className="nm win"}
 async function animateCall(n){
+ const gid=giverOf(n),gv=pmap[gid];if(!gv)return;
  busy=true;renderHost();
- const gid=giverOf(n),list=S.players.slice(),im=$("simg"),nm=$("snm"),lb=$("lbl"),st=$("stage");
+ const list=S.players.slice(),im=$("simg"),nm=$("snm"),lb=$("lbl"),st=$("stage");
  st.classList.remove("win");$("boxWrap").classList.add("hide");im.classList.remove("hide");
- lb.textContent="ใครจะได้เปิดกล่องคนต่อไป...";
- await spin(list,null,gid,(p,d)=>{im.src=imgUrl(p,"pic");nm.textContent=p.name;nm.className="nm"+(d?" win":"")});
- lb.textContent="ถึงคิวแล้ว รอกดเปิดกล่องของขวัญ 🎁";st.classList.add("win");await sleep(500);
+ if(n===1){
+  lb.textContent="ใครจะได้เปิดกล่องเป็นคนแรก...";
+  await spin(list,null,gid,(p,d)=>{im.src=imgUrl(p,"pic");nm.textContent=p.name;nm.className="nm"+(d?" win":"")})
+ }else{ // ได้ของขวัญของใคร คนนั้นเป็นคิวต่อไป
+  await sleep(1800);im.src=imgUrl(gv,"pic");nm.textContent=gv.name;nm.className="nm win pop"}
+ lb.textContent="ถึงคิว "+gv.name+" แล้ว กดเปิดกล่องของขวัญ 🎁";st.classList.add("win");await sleep(500);
  busy=false;if(me&&gid===me.id&&navigator.vibrate)navigator.vibrate([250,120,250]);
  renderAll();maybeAnimate()}
 async function animateOpen(n){
  busy=true;vis=n-1;renderResults();renderHost();
- const x=S.game.revealed[n-1],gv=pmap[x.g],ow=pmap[x.o];
+ const x=S.game.revealed[n-1],gv=pmap[x.g],ow=pmap[x.o],list=S.players.slice();
  if(!gv||!ow){busy=false;vis=n;return}
  const im=$("simg"),nm=$("snm"),lb=$("lbl"),st=$("stage"),bx=$("gbox"),bw=$("boxWrap");
  st.classList.remove("win");im.classList.add("hide");nm.textContent=gv.name;nm.className="nm";
@@ -240,22 +244,24 @@ async function animateOpen(n){
  bx.className="gbox shake";bw.classList.remove("hide");await sleep(2300);
  bx.className="gbox shake2";lb.textContent="ลุ้นๆๆๆ!";await sleep(1200);
  bx.className="gbox boom";burst(st);await sleep(450);
- bw.classList.add("hide");im.src=imgUrl(ow,"gift");im.classList.remove("hide");
- lb.textContent=gv.name+" ได้ของขวัญของ";nm.textContent=ow.name;nm.className="nm win pop";
- st.classList.add("win");confetti();await sleep(1500);
+ bw.classList.add("hide");im.classList.remove("hide");lb.textContent="กำลังสุ่มของขวัญ...";nm.textContent="???";nm.className="nm";
+ await spin(list,null,x.o,(p,d)=>{im.src=imgUrl(p,"gift");nm.textContent=d?ow.name:"???";nm.className="nm"+(d?" win pop":"")},10);
+ lb.textContent=gv.name+" ได้ของขวัญของ";st.classList.add("win");confetti();await sleep(1500);
+ if(n===S.game.total){lb.textContent="ครบทุกคนแล้ว! สุขสันต์วันคริสต์มาส 🎄";confetti();await sleep(1800)}
  vis=n;busy=false;renderAll();maybeAnimate()}
 function maybeAnimate(){
  const g=S.game;if(busy)return;
  if(!g){lastCalled=lastStep=null;vis=0;return}
  if(lastCalled===null){ // เปิดหน้าครั้งแรก
   lastCalled=g.called;lastStep=g.step;vis=g.step;
-  if(g.step>0&&g.openAge<12000)animateOpen(g.step);
+  if(g.step>0&&g.openAge<12000)animateOpen(g.step).then(()=>{if(S.game&&S.game.called>S.game.step)stageStatic()});
   else if(g.called>g.step&&g.callAge<12000)animateCall(g.called);
   else{stageStatic();renderResults()}
   return}
- if(g.called>lastCalled){lastCalled++;animateCall(lastCalled);return}
- if(g.step>lastStep){lastStep++;animateOpen(lastStep);return}
- if(g.called<lastCalled||g.step<lastStep){lastCalled=g.called;lastStep=g.step;vis=g.step;stageStatic();renderResults()}}
+ if(g.called<lastCalled||g.step<lastStep){lastCalled=g.called;lastStep=g.step;vis=g.step;stageStatic();renderResults();return}
+ if(lastCalled===lastStep){if(g.called>lastCalled){lastCalled++;animateCall(lastCalled)}} // เรียกคิว
+ else if(g.step>lastStep){lastStep++;animateOpen(lastStep)} // เปิดกล่อง
+}
 
 /* ---------- พิธีกร ---------- */
 $("hostBtn").onclick=async()=>{

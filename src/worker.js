@@ -130,11 +130,11 @@ export class Game extends DurableObject {
     if (this.getGame()) return J({ error: "เกมเริ่มไปแล้ว" }, 409);
     const ids = this.sql.exec("SELECT id FROM players ORDER BY t").toArray().map((r) => r.id);
     if (ids.length < 3) return J({ error: "ต้องมีอย่างน้อย 3 คน" }, 400);
-    let r;
-    do r = shuffle(ids); while (ids.some((x, i) => x === r[i])); // ไม่มีใครได้ของตัวเอง
+    // วงกลมเดียว: คนที่ i ได้ของขวัญของคนที่ i+1 และคนสุดท้ายได้ของคนแรก (ไม่มีใครได้ของตัวเอง)
+    const order = shuffle(ids);
     const assign = {};
-    ids.forEach((x, i) => (assign[x] = r[i]));
-    this.setGame({ assign, order: shuffle(ids), step: 0, called: 0, callAt: Date.now(), openAt: 0 });
+    order.forEach((x, i) => (assign[x] = order[(i + 1) % order.length]));
+    this.setGame({ assign, order, step: 0, called: 0, callAt: Date.now(), openAt: 0 });
     return J({ ok: true });
   }
 
@@ -142,12 +142,10 @@ export class Game extends DurableObject {
   next() {
     const g = this.getGame();
     if (!g) return J({ error: "ยังไม่ได้เริ่มเกม" }, 409);
-    if (g.called > g.step) return J({ error: "รอเจ้าของคิวกดเปิดกล่องก่อน" }, 409);
-    if (g.called < g.order.length) {
-      g.called++;
-      g.callAt = Date.now();
-      this.setGame(g);
-    }
+    if (g.called > 0) return J({ error: "คิวต่อไปจะถูกเรียกอัตโนมัติหลังเปิดกล่อง" }, 409);
+    g.called = 1; // สุ่มคนแรก
+    g.callAt = Date.now();
+    this.setGame(g);
     return J({ ok: true });
   }
 
@@ -165,6 +163,10 @@ export class Game extends DurableObject {
     if (!host && !mine) return J({ error: "ยังไม่ถึงคิวของคุณ" }, 403);
     g.step++;
     g.openAt = Date.now();
+    if (g.step < g.order.length) {
+      g.called = g.step + 1; // เจ้าของของขวัญที่เพิ่งได้ = คิวต่อไป
+      g.callAt = g.openAt;
+    }
     this.setGame(g);
     return J({ ok: true });
   }

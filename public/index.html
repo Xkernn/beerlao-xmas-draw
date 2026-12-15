@@ -141,24 +141,38 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
 /* ---------- เสียง (สังเคราะห์ด้วย WebAudio ไม่ต้องมีไฟล์เสียง) ---------- */
 const SFX=(()=>{
- let ctx=null,master=null,bgGain=null,nb=null,want=false,bgOn=true,bed=null,bgTimer=null,bgT0=0,bgI=0;
+ let ctx=null,master=null,bgGain=null,leadBus=null,rhyBus=null,nb=null,want=false,bgOn=true,bed=null,bgTimer=null,bgT0=0,bgI=0;
  try{want=localStorage.getItem("xmas.snd")==="1";bgOn=localStorage.getItem("xmas.bgm")!=="0"}catch(e){}
  const ok=()=>want&&!!ctx&&ctx.state==="running",now=()=>ctx.currentTime;
- /* เพลงพื้นหลัง: ทำนอง Jingle Bells (เพลงสาธารณสมบัติ) เสียงกล่องดนตรี + เบส + กระดิ่งเลื่อนหิมะ วนซ้ำไม่จบ */
- const BEAT=.42,LOOP=64,EV=[];
+ /* เพลงพื้นหลัง: ทำนอง Jingle Bells (เพลงสาธารณสมบัติ) สไตล์ร็อกเร็ว ~190 BPM: กีตาร์ลีดแตก + คอร์ดพาวเวอร์ตัดมือ + เบส + กลองชุด วนซ้ำไม่จบ (ปรับความเร็วที่ BEAT) */
+ const BEAT=.32,LOOP=64,EV=[];
  (()=>{const M=[[4,1],[4,1],[4,2],[4,1],[4,1],[4,2],[4,1],[7,1],[0,1.5],[2,.5],[4,4],
    [5,1],[5,1],[5,1.5],[5,.5],[5,1],[4,1],[4,1],[4,.5],[4,.5],[4,1],[2,1],[2,1],[4,1],[2,2],[7,2],
    [4,1],[4,1],[4,2],[4,1],[4,1],[4,2],[4,1],[7,1],[0,1.5],[2,.5],[4,4],
    [5,1],[5,1],[5,1.5],[5,.5],[5,1],[4,1],[4,1],[4,.5],[4,.5],[7,1],[7,1],[5,1],[2,1],[0,4]];
-  let b=0;M.forEach(([n,d])=>{EV.push({b,k:"m",f:261.63*Math.pow(2,n/12)*2,d});b+=d});
-  const R=[130.81,130.81,130.81,130.81,87.31,130.81,98,130.81,130.81,130.81,130.81,130.81,87.31,130.81,98,130.81];
-  R.forEach((f,i)=>{for(let k=0;k<4;k++)EV.push({b:i*4+k,k:"b",f:k%2?f*1.5:f,d:1})});
-  for(let i=0;i<LOOP*2;i++)EV.push({b:i*.5,k:"s",d:.5,v:i%2?.5:1});
+  let b=0;M.forEach(([n,d])=>{EV.push({b,k:"m",f:261.63*Math.pow(2,n/12),d});b+=d});
+  const R=[130.81,130.81,130.81,130.81,174.61,130.81,196,130.81,130.81,130.81,130.81,130.81,174.61,130.81,196,130.81];
+  R.forEach((f,i)=>{
+   for(let j=0;j<8;j++){const t=i*4+j*.5;EV.push({b:t,k:"g",f,v:j%4?.75:1});EV.push({b:t,k:"b",f:f/2,v:j%4?.8:1})}
+   const fill=i===15;
+   if(!fill){EV.push({b:i*4+1,k:"n"},{b:i*4+3,k:"n"});for(let j=0;j<8;j++)EV.push({b:i*4+j*.5,k:"h",v:j%2?1:.6})}
+   else{[60,60.5,61,61.5,62,62.25,62.5,62.75,63,63.25,63.5,63.75].forEach(t=>EV.push({b:t,k:"n"}));for(let j=0;j<4;j++)EV.push({b:60+j*.5,k:"h",v:.6})}
+   EV.push({b:i*4,k:"k"},{b:i*4+2,k:"k"});if(i%2===0&&!fill)EV.push({b:i*4+2.5,k:"k"})});
+  EV.push({b:0,k:"c"},{b:32,k:"c"});
   EV.sort((x,y)=>x.b-y.b)})();
+ function mkDist(drive,cut,gain){const ws=ctx.createWaveShaper(),cv=new Float32Array(1024);
+  for(let i=0;i<1024;i++)cv[i]=Math.tanh((i/512-1)*drive);ws.curve=cv;ws.oversample="2x";
+  const lp=ctx.createBiquadFilter(),g=ctx.createGain();lp.type="lowpass";lp.frequency.value=cut;g.gain.value=gain;
+  ws.connect(lp);lp.connect(g);g.connect(bgGain);return ws}
  function play(e,t){
-  if(e.k==="m"){const d=Math.min(1.4,e.d*BEAT+.5);tone(e.f,t,d,"sine",.35,0,bgGain);tone(e.f*2,t,.3,"sine",.07,0,bgGain)}
-  else if(e.k==="b")tone(e.f,t,BEAT*.9,"triangle",.3,0,bgGain);
-  else noise(t,.07,.11*e.v,7500,2,"bandpass",bgGain)}
+  switch(e.k){
+   case "m":{const d=Math.min(1.5,e.d*BEAT*.98+.06);tone(e.f,t,d,"sawtooth",.3,0,leadBus);tone(e.f*1.006,t,d,"square",.1,0,leadBus);break} // กีตาร์ลีด
+   case "g":[1,1.5,2].forEach(r=>tone(e.f*r,t,.16,"sawtooth",.2*e.v,0,rhyBus));break; // พาวเวอร์คอร์ดตัดมือ
+   case "b":tone(e.f,t,.17,"triangle",.42*e.v,0,bgGain);break; // เบส
+   case "k":tone(150,t,.17,"sine",.9,45,bgGain);noise(t,.015,.3,3000,1,"bandpass",bgGain);break; // กระเดื่อง
+   case "n":noise(t,.14,.5,1900,.7,"bandpass",bgGain);tone(190,t,.1,"triangle",.3,120,bgGain);break; // แสนร์
+   case "h":noise(t,.04,.17*e.v,9000,1.5,"highpass",bgGain);break; // ไฮแฮท
+   case "c":noise(t,.9,.3,6000,.5,"highpass",bgGain)}} // ฉาบ
  function bgTick(){
   if(!ok()||!bgOn)return;
   const lim=now()+2.5,c=now()-.05;
@@ -175,7 +189,7 @@ const SFX=(()=>{
  function init(){
   const C=window.AudioContext||window.webkitAudioContext;if(!C)return Promise.resolve();
   if(!ctx){ctx=new C();master=ctx.createGain();master.gain.value=.9;master.connect(ctx.destination);
-   bgGain=ctx.createGain();bgGain.gain.value=.35;bgGain.connect(master);ctx.onstatechange=ui;
+   bgGain=ctx.createGain();bgGain.gain.value=.35;bgGain.connect(master);leadBus=mkDist(4,4200,.4);rhyBus=mkDist(7,2400,.38);ctx.onstatechange=ui;
    nb=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate);const d=nb.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}
   return(ctx.state==="running"?Promise.resolve():ctx.resume()).then(ui,ui)}
  function set(v){want=v;try{localStorage.setItem("xmas.snd",v?"1":"0")}catch(e){}ui()}

@@ -58,9 +58,27 @@ h3{font:700 22px Kanit,sans-serif;margin:0 0 12px;color:var(--gold2)}
 .fall{position:absolute;top:-30px;font-size:28px;animation:fall 3s linear forwards;pointer-events:none}
 @keyframes fall{to{transform:translateY(560px) rotate(320deg);opacity:.25}}
 .hostbar{margin:14px 0;display:grid;gap:10px}
+#boxWrap{height:200px;position:relative;margin:8px auto}
+.gbox{position:absolute;left:50%;bottom:0;width:150px;height:150px;margin-left:-75px;transform-origin:50% 100%}
+.gbox .bd{position:absolute;bottom:0;left:10px;width:130px;height:100px;border-radius:6px;background:linear-gradient(90deg,#a50d26 0 41%,var(--gold) 41% 59%,#a50d26 59%)}
+.gbox .lid{position:absolute;bottom:92px;left:0;width:150px;height:38px;border-radius:8px;background:linear-gradient(90deg,#c8102e 0 40%,var(--gold2) 40% 60%,#c8102e 60%);box-shadow:0 4px 8px rgba(0,0,0,.35)}
+.gbox .lid::before,.gbox .lid::after{content:"";position:absolute;top:-26px;width:36px;height:36px;border:7px solid var(--gold2);border-radius:50% 50% 0 50%}
+.gbox .lid::before{left:34px;transform:rotate(-20deg)}
+.gbox .lid::after{right:34px;transform:rotate(70deg) scaleX(-1)}
+.shake{animation:wig .38s ease-in-out infinite}
+.shake2{animation:wig .16s ease-in-out infinite}
+@keyframes wig{0%,100%{transform:rotate(0) translateX(0)}25%{transform:rotate(-9deg) translateX(-6px)}75%{transform:rotate(9deg) translateX(6px)}}
+.boom .lid{animation:lidfly .7s ease-out forwards}
+.boom .bd{animation:bdpop .5s ease-out forwards}
+@keyframes lidfly{to{transform:translate(-40px,-230px) rotate(-55deg);opacity:0}}
+@keyframes bdpop{40%{transform:scale(1.25)}to{transform:scale(1.55);opacity:0}}
+.pt{position:absolute;font-size:26px;pointer-events:none;animation:ptb 1.1s ease-out forwards}
+@keyframes ptb{from{transform:translate(-50%,-50%) scale(.4)}to{transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy))) scale(1.3);opacity:0}}
+.nm.pop{animation:namepop .6s cubic-bezier(.2,1.6,.4,1)}
+@keyframes namepop{from{transform:scale(.2);opacity:0}}
 footer{text-align:center;margin-top:34px}
 .hide{display:none!important}
-@media (prefers-reduced-motion:reduce){.bubbles,.fall{display:none}.stage.win img{animation:none}}
+@media (prefers-reduced-motion:reduce){.bubbles,.fall,.pt{display:none}.shake,.shake2{animation:none}.stage.win img{animation:none}}
 </style>
 </head>
 <body>
@@ -86,7 +104,8 @@ footer{text-align:center;margin-top:34px}
  </section>
 
  <section id="gameBox" class="hide">
-  <div class="stage" id="stage"><div class="lbl" id="lbl"></div><img id="simg" alt=""><div class="nm" id="snm"></div></div>
+  <div class="hostbar hide" id="openBar"><button class="big" id="openBtn">🎁 ถึงคิวคุณแล้ว! กดเปิดกล่องของขวัญ</button></div>
+  <div class="stage" id="stage"><div class="lbl" id="lbl"></div><div id="boxWrap" class="hide"><div class="gbox" id="gbox"><div class="lid"></div><div class="bd"></div></div></div><img id="simg" alt=""><div class="nm" id="snm"></div></div>
   <div class="hostbar hide" id="nextBar"><button class="big" id="next">สุ่มคนต่อไป</button></div>
   <h3>ผลที่เฉลยแล้ว</h3><div id="results"></div>
  </section>
@@ -107,7 +126,7 @@ footer{text-align:center;margin-top:34px}
 const $=i=>document.getElementById(i);
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-let S={players:[],game:null},pmap={},me=null,hostKey="",pics={f1:null,f2:null},busy=false,lastStep=null,vis=0,filled=false,pre={};
+let S={players:[],game:null},pmap={},me=null,hostKey="",pics={f1:null,f2:null},busy=false,lastCalled=null,lastStep=null,vis=0,filled=false,pre={};
 try{me=JSON.parse(localStorage.getItem("xmas.me")||"null");hostKey=sessionStorage.getItem("xmas.key")||""}catch(e){}
 const imgUrl=(p,w)=>"/api/img/"+p.id+"/"+w+"?v="+p.v;
 
@@ -175,43 +194,68 @@ function renderHost(){
  $("hostBar").classList.toggle("hide",!ok);
  $("start").classList.toggle("hide",!!g);$("start").disabled=S.players.length<3;
  $("nextBar").classList.toggle("hide",!(ok&&g));
- if(g){const done=g.step>=g.total;$("next").disabled=done||busy;$("next").textContent=done?"เฉลยครบทุกคนแล้ว 🎉":(g.step?"สุ่มคนต่อไป":"สุ่มคนแรก")}}
+ if(g){const waiting=g.called>g.step,done=g.step>=g.total,cp=pmap[g.current];
+  $("next").disabled=busy||done;
+  $("next").textContent=done?"เฉลยครบทุกคนแล้ว 🎉":waiting?"เปิดกล่องแทน "+(cp?cp.name:""):(g.called?"เรียกคนต่อไป":"เรียกคนแรก")}
+ $("openBar").classList.toggle("hide",!(g&&!busy&&me&&g.current===me.id))}
 function renderAll(){
  pmap={};S.players.forEach(p=>pmap[p.id]=p);
  $("gameBox").classList.toggle("hide",!S.game);
  renderReg();renderPlayers();renderHost();renderResults()}
 
-/* ---------- เกม / แอนิเมชันสุ่ม ---------- */
+/* ---------- เกม / แอนิเมชัน ---------- */
 async function spin(list,which,finalId,show){
  const n=24+Math.floor(Math.random()*list.length),fi=list.findIndex(p=>p.id===finalId);
  for(let k=0;k<n;k++){show(list[k<n-1?Math.floor(Math.random()*list.length):fi],false);await sleep(55+k*k*.6)}
  show(list[fi],true)}
 function confetti(){const s=$("stage"),a=["🎁","❄️","⭐","🎄","🍺","✨"];
  for(let i=0;i<30;i++){const f=el("span","fall",a[i%a.length]);f.style.left=Math.random()*95+"%";f.style.animationDelay=Math.random()*.9+"s";s.appendChild(f);setTimeout(()=>f.remove(),4200)}}
-function stageStatic(step){
- const g=S.game,im=$("simg"),nm=$("snm"),lb=$("lbl");$("stage").classList.remove("win");
- if(!step){lb.textContent="พร้อมแล้ว รอพิธีกรกดสุ่ม";im.removeAttribute("src");im.classList.add("hide");nm.textContent="🎁";nm.className="nm";return}
- const x=g.revealed[step-1],gv=pmap[x.g],ow=pmap[x.o];if(!gv||!ow)return;
+function burst(st){const bw=$("boxWrap"),cy=bw.offsetTop+bw.offsetHeight/2,a=["🎉","✨","⭐","🎊","🍺","❄️"];
+ for(let i=0;i<28;i++){const f=el("span","pt",a[i%a.length]),ang=Math.random()*6.28,d=110+Math.random()*130;
+  f.style.left="50%";f.style.top=cy+"px";f.style.setProperty("--dx",Math.cos(ang)*d+"px");f.style.setProperty("--dy",Math.sin(ang)*d+"px");
+  st.appendChild(f);setTimeout(()=>f.remove(),1300)}}
+const giverOf=n=>{const g=S.game;return n<=g.step?g.revealed[n-1].g:g.current};
+function stageStatic(){
+ const g=S.game,im=$("simg"),nm=$("snm"),lb=$("lbl");$("stage").classList.remove("win");$("boxWrap").classList.add("hide");
+ if(g.called>g.step){const p=pmap[g.current];if(!p)return;im.classList.remove("hide");im.src=imgUrl(p,"pic");lb.textContent="ถึงคิวแล้ว รอกดเปิดกล่องของขวัญ 🎁";nm.textContent=p.name;nm.className="nm win";return}
+ if(!g.step){lb.textContent="พร้อมแล้ว รอพิธีกรเรียกคนแรก";im.classList.add("hide");nm.textContent="🎁";nm.className="nm";return}
+ const x=g.revealed[g.step-1],gv=pmap[x.g],ow=pmap[x.o];if(!gv||!ow)return;
  im.classList.remove("hide");lb.textContent=gv.name+" ได้ของขวัญของ";im.src=imgUrl(ow,"gift");nm.textContent=ow.name;nm.className="nm win"}
-async function animate(step){
- busy=true;vis=step-1;renderResults();renderHost();
- const x=S.game.revealed[step-1],list=S.players.slice(),gv=pmap[x.g],ow=pmap[x.o];
- const im=$("simg"),nm=$("snm"),lb=$("lbl"),st=$("stage");im.classList.remove("hide");st.classList.remove("win");
- lb.textContent="ใครจะเป็นคนต่อไป...";
- await spin(list,"pic",x.g,(p,done)=>{im.src=imgUrl(p,"pic");nm.textContent=p.name;nm.className="nm"+(done?" win":"")});
- await sleep(900);lb.textContent=gv.name+" ได้ของขวัญของ...";nm.className="nm";nm.textContent="???";
- await spin(list,"gift",x.o,(p,done)=>{im.src=imgUrl(p,"gift");nm.textContent=done?ow.name:"???";nm.className="nm"+(done?" win":"")});
- st.classList.add("win");confetti();await sleep(1200);
- vis=step;busy=false;renderResults();renderHost();maybeAnimate()}
+async function animateCall(n){
+ busy=true;renderHost();
+ const gid=giverOf(n),list=S.players.slice(),im=$("simg"),nm=$("snm"),lb=$("lbl"),st=$("stage");
+ st.classList.remove("win");$("boxWrap").classList.add("hide");im.classList.remove("hide");
+ lb.textContent="ใครจะได้เปิดกล่องคนต่อไป...";
+ await spin(list,null,gid,(p,d)=>{im.src=imgUrl(p,"pic");nm.textContent=p.name;nm.className="nm"+(d?" win":"")});
+ lb.textContent="ถึงคิวแล้ว รอกดเปิดกล่องของขวัญ 🎁";st.classList.add("win");await sleep(500);
+ busy=false;if(me&&gid===me.id&&navigator.vibrate)navigator.vibrate([250,120,250]);
+ renderAll();maybeAnimate()}
+async function animateOpen(n){
+ busy=true;vis=n-1;renderResults();renderHost();
+ const x=S.game.revealed[n-1],gv=pmap[x.g],ow=pmap[x.o];
+ if(!gv||!ow){busy=false;vis=n;return}
+ const im=$("simg"),nm=$("snm"),lb=$("lbl"),st=$("stage"),bx=$("gbox"),bw=$("boxWrap");
+ st.classList.remove("win");im.classList.add("hide");nm.textContent=gv.name;nm.className="nm";
+ lb.textContent=gv.name+" กำลังเปิดกล่องของขวัญ...";
+ bx.className="gbox shake";bw.classList.remove("hide");await sleep(2300);
+ bx.className="gbox shake2";lb.textContent="ลุ้นๆๆๆ!";await sleep(1200);
+ bx.className="gbox boom";burst(st);await sleep(450);
+ bw.classList.add("hide");im.src=imgUrl(ow,"gift");im.classList.remove("hide");
+ lb.textContent=gv.name+" ได้ของขวัญของ";nm.textContent=ow.name;nm.className="nm win pop";
+ st.classList.add("win");confetti();await sleep(1500);
+ vis=n;busy=false;renderAll();maybeAnimate()}
 function maybeAnimate(){
  const g=S.game;if(busy)return;
- if(!g){lastStep=null;vis=0;return}
- if(lastStep===null){ // เปิดหน้าครั้งแรก
-  lastStep=g.step;vis=g.step;
-  if(g.step>0&&g.age<12000){lastStep=g.step;animate(g.step)}else{stageStatic(g.step);renderResults()}
+ if(!g){lastCalled=lastStep=null;vis=0;return}
+ if(lastCalled===null){ // เปิดหน้าครั้งแรก
+  lastCalled=g.called;lastStep=g.step;vis=g.step;
+  if(g.step>0&&g.openAge<12000)animateOpen(g.step);
+  else if(g.called>g.step&&g.callAge<12000)animateCall(g.called);
+  else{stageStatic();renderResults()}
   return}
- if(g.step>lastStep){lastStep=lastStep+1;animate(lastStep)}
- else if(g.step<lastStep){lastStep=g.step;vis=g.step;stageStatic(g.step);renderResults()}}
+ if(g.called>lastCalled){lastCalled++;animateCall(lastCalled);return}
+ if(g.step>lastStep){lastStep++;animateOpen(lastStep);return}
+ if(g.called<lastCalled||g.step<lastStep){lastCalled=g.called;lastStep=g.step;vis=g.step;stageStatic();renderResults()}}
 
 /* ---------- พิธีกร ---------- */
 $("hostBtn").onclick=async()=>{
@@ -219,7 +263,8 @@ $("hostBtn").onclick=async()=>{
  try{await api("/api/host/check","POST");sessionStorage.setItem("xmas.key",k);S.hostOk=true;renderAll()}
  catch(e){hostKey="";alert(e.message)}};
 $("start").onclick=async()=>{try{await api("/api/host/start","POST");await refresh()}catch(e){alert(e.message)}};
-$("next").onclick=async()=>{$("next").disabled=true;try{await api("/api/host/next","POST");await refresh()}catch(e){alert(e.message)}};
+$("next").onclick=async()=>{$("next").disabled=true;try{const g=S.game;if(g&&g.called>g.step)await api("/api/open","POST");else await api("/api/host/next","POST");await refresh()}catch(e){alert(e.message)}};
+$("openBtn").onclick=async()=>{$("openBtn").disabled=true;try{await api("/api/open","POST",{id:me.id,token:me.token});await refresh()}catch(e){alert(e.message)}$("openBtn").disabled=false};
 $("reset").onclick=async()=>{if(confirm("ล้างเกมแล้วเริ่มใหม่? (รายชื่อยังอยู่)")){try{await api("/api/host/reset","POST");await refresh()}catch(e){alert(e.message)}}};
 
 async function refresh(){const keep=S.hostOk;S=await api("/api/state");S.hostOk=keep;renderAll();maybeAnimate()}

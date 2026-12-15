@@ -35,7 +35,10 @@ export class Game extends DurableObject {
 
   getGame() {
     const r = this.sql.exec("SELECT v FROM kv WHERE k='game'").toArray()[0];
-    return r ? JSON.parse(r.v) : null;
+    if (!r) return null;
+    const g = JSON.parse(r.v);
+    if (g.called === undefined) { g.called = g.step; g.callAt = g.at; g.openAt = g.at; }
+    return g;
   }
   setGame(g) {
     if (g) this.sql.exec("INSERT OR REPLACE INTO kv VALUES('game',?)", JSON.stringify(g));
@@ -48,6 +51,7 @@ export class Game extends DurableObject {
     let mm = p.match(/^\/api\/img\/([a-z0-9]+)\/(pic|gift)$/);
     if (mm && m === "GET") return this.img(mm[1], mm[2]);
     if (p === "/api/register" && m === "POST") return this.register(await req.json().catch(() => null));
+    if (p === "/api/open" && m === "POST") return this.open(await req.json().catch(() => ({})), req.headers.get("x-host-key"));
 
     if (p.startsWith("/api/host/")) {
       const key = this.env.HOST_KEY;
@@ -78,8 +82,11 @@ export class Game extends DurableObject {
       players: rows.map((r) => ({ id: r.id, name: r.name, v: r.v })),
       game: g && {
         step: g.step,
+        called: g.called,
         total: g.order.length,
-        age: Date.now() - g.at,
+        current: g.called > g.step ? g.order[g.step] : null,
+        callAge: Date.now() - g.callAt,
+        openAge: Date.now() - g.openAt,
         revealed: g.order.slice(0, g.step).map((x) => ({ g: x, o: g.assign[x] })),
       },
     });
@@ -127,18 +134,38 @@ export class Game extends DurableObject {
     do r = shuffle(ids); while (ids.some((x, i) => x === r[i])); // ไม่มีใครได้ของตัวเอง
     const assign = {};
     ids.forEach((x, i) => (assign[x] = r[i]));
-    this.setGame({ assign, order: shuffle(ids), step: 0, at: Date.now() });
+    this.setGame({ assign, order: shuffle(ids), step: 0, called: 0, callAt: Date.now(), openAt: 0 });
     return J({ ok: true });
   }
 
+  // พิธีกรเรียกคิวคนต่อไป
   next() {
     const g = this.getGame();
     if (!g) return J({ error: "ยังไม่ได้เริ่มเกม" }, 409);
-    if (g.step < g.order.length) {
-      g.step++;
-      g.at = Date.now();
+    if (g.called > g.step) return J({ error: "รอเจ้าของคิวกดเปิดกล่องก่อน" }, 409);
+    if (g.called < g.order.length) {
+      g.called++;
+      g.callAt = Date.now();
       this.setGame(g);
     }
+    return J({ ok: true });
+  }
+
+  // เจ้าของคิวกดเปิดกล่องเอง (ใช้ id+token) หรือพิธีกรกดแทน (ใช้ x-host-key)
+  open(b, key) {
+    const g = this.getGame();
+    if (!g || g.called <= g.step) return J({ error: "ยังไม่ถึงคิวเปิดกล่อง" }, 409);
+    const cur = g.order[g.step];
+    const host = !!this.env.HOST_KEY && key === this.env.HOST_KEY;
+    let mine = false;
+    if (!host && b && b.id === cur && b.token) {
+      const r = this.sql.exec("SELECT token FROM players WHERE id=?", cur).toArray()[0];
+      mine = !!r && r.token === b.token;
+    }
+    if (!host && !mine) return J({ error: "ยังไม่ถึงคิวของคุณ" }, 403);
+    g.step++;
+    g.openAt = Date.now();
+    this.setGame(g);
     return J({ ok: true });
   }
 }

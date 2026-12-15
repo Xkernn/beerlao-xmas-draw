@@ -215,8 +215,8 @@ function renderAll(){
 
 /* ---------- เกม / แอนิเมชัน ---------- */
 async function spin(list,which,finalId,show,n0,tail,hint){
- const n=(n0||24)+Math.floor(Math.random()*list.length),fi=list.findIndex(p=>p.id===finalId),rnd=()=>Math.floor(Math.random()*list.length);
- for(let k=0;k<n;k++){show(list[(k<n-1||tail)?rnd():fi],false);await sleep(55+k*k*.6)}
+ const n=(n0||24)+Math.floor(Math.random()*list.length),fi=list.findIndex(p=>p.id===finalId),rnd=()=>Math.floor(Math.random()*list.length),off=Math.floor(Math.random()*7); // เร็ว-ช้าสลับกัน
+ for(let k=0;k<n;k++){show(list[(k<n-1||tail)?rnd():fi],false);await sleep((45+k*k*.25)*[.6,.6,.6,.6,.6,3,4][(k+off)%7])}
  // ช่วงลุ้น: ไล่ช้าลงทีละคน หลอกให้ลุ้นก่อนหยุดจริง
  for(let i=0;i<(tail||0);i++){
   if(hint)hint(i);let j;do{j=rnd()}while(list.length>1&&j===fi);

@@ -333,17 +333,23 @@ function confetti(){const s=$("stage"),a=["🎁","❄️","⭐","🎄","🍺","�
  for(let i=0;i<30;i++){const f=el("span","fall",a[i%a.length]);f.style.left=Math.random()*95+"%";f.style.animationDelay=Math.random()*.9+"s";s.appendChild(f);setTimeout(()=>f.remove(),4200)}}
 function showOwn(o,g){$("oimg1").src=imgUrl(g,"pic");$("otx1").textContent=g.name;$("oimg").src=imgUrl(o,"pic");$("otx").textContent=o.name;$("own").classList.remove("hide")}
 function hideOwn(){$("own").classList.add("hide")}
-function fireworks(st){
+let fwRun=null;
+function stopFW(){if(fwRun){fwRun.stop=true;fwRun=null}} // หยุดยิงพลุ (ดอกที่ค้างอยู่จะค่อยๆ จางหายเอง)
+function fireworks(st){ // ยิงพลุต่อเนื่องไม่หยุด ตั้งแต่เฉลยจนกว่าจะเริ่มคิวถัดไป (เรียกซ้ำตอนมีอยู่แล้วจะไม่ทำอะไร)
+ if(fwRun&&!fwRun.stop)return;
  if(matchMedia("(prefers-reduced-motion:reduce)").matches)return;
  const c=el("canvas","fw");c.width=st.clientWidth;c.height=st.clientHeight;st.appendChild(c);
- const x=c.getContext("2d"),P=[],cols=["#ffd96b","#ff4d5e","#7dffb0","#6fd3ff","#fff4d6","#ff9f43"],t0=performance.now();let last=0;
+ const x=c.getContext("2d"),P=[],cols=["#ffd96b","#ff4d5e","#7dffb0","#6fd3ff","#fff4d6","#ff9f43"],me={stop:false};fwRun=me;let last=0,gap=0;
  function boom(){const cx=c.width*(.15+Math.random()*.7),cy=c.height*(.12+Math.random()*.4),col=cols[Math.floor(Math.random()*cols.length)];
   for(let i=0;i<46;i++){const a=Math.random()*6.283,s=1.5+Math.random()*3.8;P.push({x:cx,y:cy,vx:Math.cos(a)*s,vy:Math.sin(a)*s,l:1,c:col})}}
- function f(t){const e=t-t0;x.clearRect(0,0,c.width,c.height);
-  if(e<2600&&t-last>420){boom();last=t}
+ function f(t){
+  if(me.stop&&!P.length){c.remove();return}
+  if(c.width!==st.clientWidth||c.height!==st.clientHeight){c.width=st.clientWidth;c.height=st.clientHeight}
+  x.clearRect(0,0,c.width,c.height);
+  if(!me.stop&&t-last>gap){boom();last=t;gap=350+Math.random()*450}
   P.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.vy+=.045;p.vx*=.992;p.l-=.011;x.globalAlpha=Math.max(p.l,0);x.fillStyle=p.c;x.beginPath();x.arc(p.x,p.y,2.4,0,6.283);x.fill()});
   for(let i=P.length-1;i>=0;i--)if(P[i].l<=0)P.splice(i,1);
-  if((e<3800||P.length)&&e<7000)requestAnimationFrame(f);else c.remove()}
+  requestAnimationFrame(f)}
  requestAnimationFrame(f)}
 function burst(st){const bw=$("boxWrap"),cy=bw.offsetTop+bw.offsetHeight/2,a=["🎉","✨","⭐","🎊","🍺","❄️"];
  for(let i=0;i<28;i++){const f=el("span","pt",a[i%a.length]),ang=Math.random()*6.28,d=110+Math.random()*130;
@@ -352,13 +358,13 @@ function burst(st){const bw=$("boxWrap"),cy=bw.offsetTop+bw.offsetHeight/2,a=["�
 const giverOf=n=>{const g=S.game;return n<=g.step?g.revealed[n-1].g:g.current};
 function stageStatic(){
  const g=S.game,im=$("simg"),nm=$("snm"),lb=$("lbl");hideOwn();$("stage").classList.remove("win");$("boxWrap").classList.add("hide");
- if(g.called>g.step){const p=pmap[g.current];if(!p)return;im.classList.remove("hide");im.src=imgUrl(p,"pic");lb.textContent="ຮອດຄິວແລ້ວ ລໍຖ້າກົດເປີດກ່ອງຂອງຂວັນ 🎁";nm.textContent=p.name;nm.className="nm win";return}
- if(!g.step){lb.textContent="ພ້ອມແລ້ວ ລໍຖ້າພິທີກອນສຸ່ມຄົນທຳອິດ";im.classList.add("hide");nm.textContent="🎁";nm.className="nm";return}
+ if(g.called>g.step){stopFW();const p=pmap[g.current];if(!p)return;im.classList.remove("hide");im.src=imgUrl(p,"pic");lb.textContent="ຮອດຄິວແລ້ວ ລໍຖ້າກົດເປີດກ່ອງຂອງຂວັນ 🎁";nm.textContent=p.name;nm.className="nm win";return}
+ if(!g.step){stopFW();lb.textContent="ພ້ອມແລ້ວ ລໍຖ້າພິທີກອນສຸ່ມຄົນທຳອິດ";im.classList.add("hide");nm.textContent="🎁";nm.className="nm";return}
  const x=g.revealed[g.step-1],gv=pmap[x.g],ow=pmap[x.o];if(!gv||!ow)return;
- im.classList.remove("hide");lb.textContent=gv.name+" ໄດ້ຂອງຂວັນຂອງ";im.src=imgUrl(ow,"pic");nm.textContent=ow.name;nm.className="nm win";showOwn(ow,gv)}
+ im.classList.remove("hide");lb.textContent=gv.name+" ໄດ້ຂອງຂວັນຂອງ";im.src=imgUrl(ow,"pic");nm.textContent=ow.name;nm.className="nm win";showOwn(ow,gv);fireworks($("stage"))}
 async function animateCall(n){
  const gid=giverOf(n),gv=pmap[gid];if(!gv)return;
- busy=true;renderHost();SFX.duck(true);
+ busy=true;renderHost();SFX.duck(true);stopFW();
  const list=S.players.slice(),im=$("simg"),nm=$("snm"),lb=$("lbl"),st=$("stage");
  st.classList.remove("win");hideOwn();$("boxWrap").classList.add("hide");im.classList.remove("hide");
  if(n===1){
@@ -374,7 +380,7 @@ async function animateOpen(n){
  busy=true;vis=n-1;renderResults();renderHost();
  const x=S.game.revealed[n-1],gv=pmap[x.g],ow=pmap[x.o],list=S.players.slice();
  if(!gv||!ow){busy=false;vis=n;return}
- const im=$("simg"),nm=$("snm"),lb=$("lbl"),st=$("stage"),bx=$("gbox"),bw=$("boxWrap");SFX.duck(true);SFX.suspense(2300+1200+450+spinMs(18,3));
+ const im=$("simg"),nm=$("snm"),lb=$("lbl"),st=$("stage"),bx=$("gbox"),bw=$("boxWrap");SFX.duck(true);stopFW();SFX.suspense(2300+1200+450+spinMs(18,3));
  st.classList.remove("win");hideOwn();im.classList.add("hide");nm.textContent=gv.name;nm.className="nm";
  lb.textContent=gv.name+" ກຳລັງເປີດກ່ອງຂອງຂວັນ...";
  bx.className="gbox shake";bw.classList.remove("hide");await sleep(2300);
@@ -388,7 +394,7 @@ async function animateOpen(n){
  SFX.duck(false);vis=n;busy=false;renderAll();maybeAnimate()}
 function maybeAnimate(){
  const g=S.game;if(busy)return;
- if(!g){lastCalled=lastStep=null;vis=0;return}
+ if(!g){lastCalled=lastStep=null;vis=0;stopFW();return}
  if(lastCalled===null){ // เปิดหน้าครั้งแรก
   lastCalled=g.called;lastStep=g.step;vis=g.step;
   if(g.step>0&&g.openAge<12000)animateOpen(g.step).then(()=>{if(S.game&&S.game.called>S.game.step)stageStatic()});

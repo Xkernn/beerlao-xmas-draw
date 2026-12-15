@@ -26,7 +26,7 @@ h1{font:800 clamp(38px,11vw,62px)/1.05 "Noto Sans Lao","Noto Sans Thai",sans-ser
 .card{background:var(--cream);color:var(--ink);border-radius:18px;border:3px solid var(--gold);box-shadow:0 0 0 5px var(--g0),0 14px 34px rgba(0,0,0,.4);padding:20px 18px;margin:26px 0}
 .card h2{font:700 24px "Noto Sans Lao","Noto Sans Thai",sans-serif;margin:0 0 12px;color:var(--g1)}
 input[type=text]{width:100%;font:inherit;color:var(--ink);background:#fff;border:2px solid var(--line);border-radius:12px;padding:12px 14px}
-.pics{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}
+.pics{display:grid;grid-template-columns:1fr;gap:12px;margin:14px auto;max-width:260px}
 .pic{display:flex;align-items:center;justify-content:center;text-align:center;aspect-ratio:1;border:2.5px dashed #b99a45;border-radius:16px;background:#fff9e6;cursor:pointer;overflow:hidden;color:#7a6322;font-size:15px;position:relative}
 .pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .pic input{display:none}
@@ -41,7 +41,7 @@ input:focus-visible,button:focus-visible,.pic:focus-within{outline:3px solid var
 h3{font:700 22px "Noto Sans Lao","Noto Sans Thai",sans-serif;margin:0 0 12px;color:var(--gold2)}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(138px,1fr));gap:12px}
 .pl{background:var(--cream);color:var(--ink);border-radius:14px;border:2px solid var(--gold);overflow:hidden;text-align:center;position:relative}
-.pl .two{display:grid;grid-template-columns:1fr 1fr}
+.pl .two{display:block}
 .pl img{width:100%;aspect-ratio:1;object-fit:cover;display:block;background:#e9dcb0}
 .pl b{display:block;padding:6px 4px;font-weight:500}
 .pl button{position:absolute;top:4px;right:4px;padding:2px 9px;font-size:16px;background:var(--red);color:#fff;box-shadow:none}
@@ -109,7 +109,6 @@ footer{text-align:center;margin-top:34px}
   <input type="text" id="nm" maxlength="30" placeholder="ຊື່ຂອງເຈົ້າ" autocomplete="off">
   <div class="pics">
    <label class="pic" id="p1"><span>📷 ຮູບຂອງເຈົ້າ<br>ແຕະເພື່ອເລືອກ</span><input type="file" accept="image/*" id="f1"></label>
-   <label class="pic" id="p2"><span>🎁 ຮູບຂອງຂວັນ<br>ແຕະເພື່ອເລືອກ</span><input type="file" accept="image/*" id="f2"></label>
   </div>
   <button class="big" id="save">ລົງທະບຽນ</button>
   <p class="msg" id="msg"></p>
@@ -185,7 +184,7 @@ const SFX=(()=>{
  ["pointerdown","touchend","keydown"].forEach(e=>addEventListener(e,()=>{if(want&&(!ctx||ctx.state!=="running"))init()},{passive:true}));
  ui();
  return api})();
-let S={players:[],game:null},pmap={},me=null,hostKey="",pics={f1:null,f2:null},busy=false,lastCalled=null,lastStep=null,vis=0,filled=false,pre={};
+let S={players:[],game:null},pmap={},me=null,hostKey="",pics={f1:null},busy=false,lastCalled=null,lastStep=null,vis=0,filled=false,pre={};
 try{me=JSON.parse(localStorage.getItem("xmas.me")||"null");hostKey=sessionStorage.getItem("xmas.key")||""}catch(e){}
 const imgUrl=(p,w)=>"/api/img/"+p.id+"/"+w+"?v="+p.v;
 
@@ -207,16 +206,16 @@ function shrink(file){return new Promise((res,rej)=>{
 function setPrev(box,src){const p=$(box);p.querySelectorAll("img").forEach(x=>x.remove());const i=el("img");i.src=src;i.alt="";p.appendChild(i)}
 function pickPic(id,box){$(id).onchange=async function(){const f=this.files[0];if(!f)return;
  try{pics[id]=await shrink(f);setPrev(box,pics[id])}catch(e){say("ເປີດຮູບນີ້ບໍ່ໄດ້ ລອງຮູບອື່ນ")}}}
-pickPic("f1","p1");pickPic("f2","p2");
+pickPic("f1","p1");
 function say(t,ok){const m=$("msg");m.textContent=t;m.className="msg"+(ok?" ok":"")}
 
 $("save").onclick=async()=>{
  const name=$("nm").value.trim(),editing=me&&pmap[me.id];
  if(!name)return say("ໃສ່ຊື່ກ່ອນ");
- if(!editing&&(!pics.f1||!pics.f2))return say("ເລືອກຮູບຕົນເອງ ແລະ ຮູບຂອງຂວັນໃຫ້ຄົບ");
+ if(!editing&&!pics.f1)return say("ເລືອກຮູບຂອງເຈົ້າກ່ອນ");
  $("save").disabled=true;
- try{const r=await api("/api/register","POST",{id:me&&me.id,token:me&&me.token,name,pic:pics.f1,gift:pics.f2});
-  me={id:r.id,token:r.token};localStorage.setItem("xmas.me",JSON.stringify(me));pics={f1:null,f2:null};
+ try{const r=await api("/api/register","POST",{id:me&&me.id,token:me&&me.token,name,pic:pics.f1});
+  me={id:r.id,token:r.token};localStorage.setItem("xmas.me",JSON.stringify(me));pics={f1:null};
   say("ລົງທະບຽນຮຽບຮ້ອຍແລ້ວ ✓ ລໍຖ້າພິທີກອນເລີ່ມເກມ",true);await refresh()}
  catch(e){say(e.message)}
  $("save").disabled=false};
@@ -227,13 +226,13 @@ function renderReg(){
  $("reg").classList.toggle("hide",!!g);
  $("regT").textContent=mine?"ເຈົ້າລົງທະບຽນແລ້ວ (ແກ້ໄຂໄດ້ກ່ອນເລີ່ມເກມ)":"ລົງທະບຽນເຂົ້າຮ່ວມ";
  $("save").textContent=mine?"ບັນທຶກການແກ້ໄຂ":"ລົງທະບຽນ";
- if(mine&&!filled){filled=true;$("nm").value=mine.name;setPrev("p1",imgUrl(mine,"pic"));setPrev("p2",imgUrl(mine,"gift"))}}
+ if(mine&&!filled){filled=true;$("nm").value=mine.name;setPrev("p1",imgUrl(mine,"pic"))}}
 function renderPlayers(){
  const g=$("players");g.innerHTML="";
  S.players.forEach(p=>{
-  [imgUrl(p,"pic"),imgUrl(p,"gift")].forEach(u=>{if(!pre[u]){pre[u]=1;new Image().src=u}});
+  [imgUrl(p,"pic")].forEach(u=>{if(!pre[u]){pre[u]=1;new Image().src=u}});
   const d=el("div","pl"),t=el("div","two"),a=el("img"),b=el("img");
-  a.src=imgUrl(p,"pic");b.src=imgUrl(p,"gift");a.alt=b.alt="";t.append(a,b);d.append(t,el("b","",p.name));
+  a.src=imgUrl(p,"pic");a.alt="";t.append(a);d.append(t,el("b","",p.name));
   if(hostKey&&S.hostOk&&!S.game){const x=el("button","","×");x.setAttribute("aria-label","ລຶບ "+p.name);
    x.onclick=async()=>{if(confirm("ລຶບ "+p.name+"?")){try{await api("/api/host/player/"+p.id,"DELETE");refresh()}catch(e){alert(e.message)}}};d.appendChild(x)}
   g.appendChild(d)});
@@ -244,9 +243,9 @@ function renderResults(){
  if(!S.game)return;
  S.game.revealed.slice(0,vis).slice(-2).reverse().forEach(x=>{
   const g=pmap[x.g],o=pmap[x.o];if(!g||!o)return;
-  const d=el("div","res"),a=el("div"),b=el("div"),i1=el("img"),i2=el("img"),i3=el("img","av");
-  i1.src=imgUrl(g,"pic");i2.src=imgUrl(o,"gift");i3.src=imgUrl(o,"pic");i1.alt=i2.alt=i3.alt="";
-  a.append(i1,el("small","",g.name));b.append(i2,i3,el("small","","ຂອງຂວັນຂອງ "+o.name));
+  const d=el("div","res"),a=el("div"),b=el("div"),i1=el("img"),i2=el("img");
+  i1.src=imgUrl(g,"pic");i2.src=imgUrl(o,"pic");i1.alt=i2.alt="";
+  a.append(i1,el("small","",g.name));b.append(i2,el("small","","ຂອງຂວັນຂອງ "+o.name));
   d.append(a,el("span","","→"),b);r.appendChild(d)})}
 function renderHost(){
  const ok=!!(hostKey&&S.hostOk),g=S.game;
@@ -300,7 +299,7 @@ function stageStatic(){
  if(g.called>g.step){const p=pmap[g.current];if(!p)return;im.classList.remove("hide");im.src=imgUrl(p,"pic");lb.textContent="ຮອດຄິວແລ້ວ ລໍຖ້າກົດເປີດກ່ອງຂອງຂວັນ 🎁";nm.textContent=p.name;nm.className="nm win";return}
  if(!g.step){lb.textContent="ພ້ອມແລ້ວ ລໍຖ້າພິທີກອນສຸ່ມຄົນທຳອິດ";im.classList.add("hide");nm.textContent="🎁";nm.className="nm";return}
  const x=g.revealed[g.step-1],gv=pmap[x.g],ow=pmap[x.o];if(!gv||!ow)return;
- im.classList.remove("hide");lb.textContent=gv.name+" ໄດ້ຂອງຂວັນຂອງ";im.src=imgUrl(ow,"gift");nm.textContent=ow.name;nm.className="nm win";showOwn(ow,gv)}
+ im.classList.remove("hide");lb.textContent=gv.name+" ໄດ້ຂອງຂວັນຂອງ";im.src=imgUrl(ow,"pic");nm.textContent=ow.name;nm.className="nm win";showOwn(ow,gv)}
 async function animateCall(n){
  const gid=giverOf(n),gv=pmap[gid];if(!gv)return;
  busy=true;renderHost();
@@ -326,7 +325,7 @@ async function animateOpen(n){
  bx.className="gbox shake2";SFX.rumble(1200);lb.textContent="ລຸ້ນໆໆໆ!";await sleep(1200);
  bx.className="gbox boom";burst(st);SFX.boom();await sleep(450);
  bw.classList.add("hide");im.classList.remove("hide");lb.textContent="ກຳລັງສຸ່ມຂອງຂວັນ...";nm.textContent="???";nm.className="nm";
- await spin(list,null,x.o,(p,d)=>{im.src=imgUrl(p,"gift");nm.textContent=d?ow.name:"???";nm.className="nm"+(d?" win pop":"")},18,3,i=>{st.classList.add("tense");lb.textContent=["ກຳລັງສຸ່ມຂອງຂວັນ...","ຂອງໃຜໜໍ...","ລຸ້ນໆ...","ໃກ້ແລ້ວ!"][i]||""});
+ await spin(list,null,x.o,(p,d)=>{im.src=imgUrl(p,"pic");nm.textContent=d?ow.name:"???";nm.className="nm"+(d?" win pop":"")},18,3,i=>{st.classList.add("tense");lb.textContent=["ກຳລັງສຸ່ມຂອງຂວັນ...","ຂອງໃຜໜໍ...","ລຸ້ນໆ...","ໃກ້ແລ້ວ!"][i]||""});
  st.classList.remove("tense");
  lb.textContent=gv.name+" ໄດ້ຂອງຂວັນຂອງ";showOwn(ow,gv);st.classList.add("win");confetti();fireworks(st);SFX.win();await sleep(2400);
  if(n===S.game.total){lb.textContent="ຄົບທຸກຄົນແລ້ວ! ສຸກສັນວັນຄຣິສມາດ 🎄";confetti();fireworks(st);SFX.finale();await sleep(2800)}

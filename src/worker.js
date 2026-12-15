@@ -48,7 +48,7 @@ export class Game extends DurableObject {
   async fetch(req) {
     const p = new URL(req.url).pathname, m = req.method;
     if (p === "/api/state" && m === "GET") return this.state();
-    let mm = p.match(/^\/api\/img\/([a-z0-9]+)\/(pic|gift)$/);
+    let mm = p.match(/^\/api\/img\/([a-z0-9]+)\/(pic)$/);
     if (mm && m === "GET") return this.img(mm[1], mm[2]);
     if (p === "/api/register" && m === "POST") return this.register(await req.json().catch(() => null));
     if (p === "/api/open" && m === "POST") return this.open(await req.json().catch(() => ({})), req.headers.get("x-host-key"));
@@ -93,7 +93,7 @@ export class Game extends DurableObject {
   }
 
   img(id, which) {
-    const col = which === "pic" ? "pic" : "gift";
+    const col = "pic";
     const r = this.sql.exec(`SELECT ${col} AS d FROM players WHERE id=?`, id).toArray()[0];
     if (!r) return new Response("", { status: 404 });
     const bin = Uint8Array.from(atob(r.d.split(",")[1]), (c) => c.charCodeAt(0));
@@ -107,22 +107,22 @@ export class Game extends DurableObject {
     if (this.getGame()) return J({ error: "ເກມເລີ່ມແລ້ວ ລົງທະບຽນເພີ່ມບໍ່ໄດ້" }, 409);
     const name = String(b.name || "").trim().slice(0, 30);
     if (!name) return J({ error: "ໃສ່ຊື່ກ່ອນ" }, 400);
-    if ((b.pic && !okImg(b.pic)) || (b.gift && !okImg(b.gift))) return J({ error: "ຮູບບໍ່ຖືກຕ້ອງ" }, 400);
+    if (b.pic && !okImg(b.pic)) return J({ error: "ຮູບບໍ່ຖືກຕ້ອງ" }, 400);
     const now = Date.now();
 
     const own = b.id && b.token ? this.sql.exec("SELECT token FROM players WHERE id=?", String(b.id)).toArray()[0] : null;
     if (own && own.token === b.token) {
       this.sql.exec(
-        "UPDATE players SET name=?, pic=COALESCE(?,pic), gift=COALESCE(?,gift), v=? WHERE id=?",
-        name, b.pic || null, b.gift || null, now, String(b.id)
+        "UPDATE players SET name=?, pic=COALESCE(?,pic), v=? WHERE id=?",
+        name, b.pic || null, now, String(b.id)
       );
       return J({ id: b.id, token: b.token });
     }
 
-    if (!b.pic || !b.gift) return J({ error: "ຕ້ອງມີຮູບຕົນເອງ ແລະ ຮູບຂອງຂວັນ" }, 400);
+    if (!b.pic) return J({ error: "ຕ້ອງມີຮູບຂອງຕົນເອງ" }, 400);
     if (this.sql.exec("SELECT COUNT(*) AS c FROM players").toArray()[0].c >= 80) return J({ error: "ຜູ້ເຂົ້າຮ່ວມເຕັມແລ້ວ" }, 409);
     const id = rid(), token = rid() + rid();
-    this.sql.exec("INSERT INTO players VALUES(?,?,?,?,?,?,?)", id, token, name, b.pic, b.gift, now, now);
+    this.sql.exec("INSERT INTO players VALUES(?,?,?,?,?,?,?)", id, token, name, b.pic, "", now, now);
     return J({ id, token });
   }
 

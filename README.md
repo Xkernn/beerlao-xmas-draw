@@ -1,0 +1,26 @@
+# Beerlao Xmas Draw 🎁
+
+เกมสุ่มแลกของขวัญคริสต์มาส: ทุกคนลงทะเบียนผ่านลิงก์ (ชื่อ + รูปตัวเอง + รูปของขวัญ) แล้วพิธีกรกดสุ่มทีละคนบนจอใหญ่
+
+- หน้าเว็บ: `public/index.html` (ใส่โลโก้ของคุณเองที่ `public/logo.png` ได้ ถ้ามี)
+- หลังบ้าน: `src/worker.js` (Cloudflare Worker + Durable Object แบบ SQLite เก็บข้อมูล ไม่ต้องสร้าง D1/R2 เอง)
+
+## ขึ้น GitHub (PowerShell)
+```powershell
+cd beerlao-xmas-draw
+git init
+git add .
+git commit -m "init"
+git branch -M main
+git remote add origin https://github.com/<ชื่อ GitHub>/beerlao-xmas-draw.git
+git push -u origin main
+```
+(สร้าง repo เปล่าชื่อ beerlao-xmas-draw บน GitHub ก่อน)
+
+## Deploy บน Cloudflare
+1. Dashboard → Workers & Pages → Create → Import a repository → เลือก repo นี้ → Deploy (ค่าเริ่มต้นใช้ได้เลย)
+2. หลัง deploy เสร็จ ไปที่ Worker → Settings → Variables and Secrets → Add → ชนิด **Secret** ชื่อ `HOST_KEY` ค่า = รหัสพิธีกรที่คุณตั้งเอง → Deploy
+3. ส่งลิงก์ `https://beerlao-xmas-draw.<subdomain>.workers.dev` ให้ทุกคนลงทะเบียน
+4. พิธีกรกดปุ่ม "พิธีกร" ท้ายหน้า ใส่รหัส แล้วกด "เริ่มเกม" และ "สุ่มคนต่อไป"
+
+ทดสอบในเครื่อง: `npm install` แล้ว `npx wrangler dev` (สร้างไฟล์ `.dev.vars` ใส่ `HOST_KEY=1234`)

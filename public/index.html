@@ -87,14 +87,15 @@ h3{font:700 22px "Noto Sans Lao","Noto Sans Thai",sans-serif;margin:0 0 12px;col
 .nm.pop{animation:namepop .6s cubic-bezier(.2,1.6,.4,1)}
 @keyframes namepop{from{transform:scale(.2);opacity:0}}
 footer{text-align:center;margin-top:34px}
-.snd{position:fixed;top:calc(env(safe-area-inset-top,0px) + 10px);right:10px;z-index:5;background:rgba(0,0,0,.4)}
+.sndbar{position:fixed;top:calc(env(safe-area-inset-top,0px) + 10px);right:10px;z-index:5;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.snd{background:rgba(0,0,0,.4)}
 .hide{display:none!important}
 @media (prefers-reduced-motion:reduce){.bubbles,.fall,.pt,.fw{display:none}.shake,.shake2,.stage.tense img{animation:none}.stage.win img{animation:none}}
 </style>
 </head>
 <body>
 <div class="bubbles" id="bub"></div>
-<button class="alt snd" id="snd" type="button">🔇 ເປີດສຽງ</button>
+<div class="sndbar"><button class="alt snd" id="snd" type="button">🔇 ເປີດສຽງ</button><button class="alt snd hide" id="bgm" type="button">🎵 ປິດເພງ</button></div>
 <main>
  <header>
   <img id="logo" src="/logo.png" alt="" onerror="this.remove()">
@@ -140,29 +141,67 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
 /* ---------- เสียง (สังเคราะห์ด้วย WebAudio ไม่ต้องมีไฟล์เสียง) ---------- */
 const SFX=(()=>{
- let ctx=null,master=null,nb=null,want=false;
- try{want=localStorage.getItem("xmas.snd")==="1"}catch(e){}
+ let ctx=null,master=null,bgGain=null,nb=null,want=false,bgOn=true,bed=null,bgTimer=null,bgT0=0,bgI=0;
+ try{want=localStorage.getItem("xmas.snd")==="1";bgOn=localStorage.getItem("xmas.bgm")!=="0"}catch(e){}
  const ok=()=>want&&!!ctx&&ctx.state==="running",now=()=>ctx.currentTime;
- function ui(){const b=$("snd");if(!b)return;b.textContent=want?(ok()?"🔊 ປິດສຽງ":"🔈 ແຕະເພື່ອເປີດສຽງ"):"🔇 ເປີດສຽງ"}
+ /* เพลงพื้นหลัง: ทำนอง Jingle Bells (เพลงสาธารณสมบัติ) เสียงกล่องดนตรี + เบส + กระดิ่งเลื่อนหิมะ วนซ้ำไม่จบ */
+ const BEAT=.42,LOOP=64,EV=[];
+ (()=>{const M=[[4,1],[4,1],[4,2],[4,1],[4,1],[4,2],[4,1],[7,1],[0,1.5],[2,.5],[4,4],
+   [5,1],[5,1],[5,1.5],[5,.5],[5,1],[4,1],[4,1],[4,.5],[4,.5],[4,1],[2,1],[2,1],[4,1],[2,2],[7,2],
+   [4,1],[4,1],[4,2],[4,1],[4,1],[4,2],[4,1],[7,1],[0,1.5],[2,.5],[4,4],
+   [5,1],[5,1],[5,1.5],[5,.5],[5,1],[4,1],[4,1],[4,.5],[4,.5],[7,1],[7,1],[5,1],[2,1],[0,4]];
+  let b=0;M.forEach(([n,d])=>{EV.push({b,k:"m",f:261.63*Math.pow(2,n/12)*2,d});b+=d});
+  const R=[130.81,130.81,130.81,130.81,87.31,130.81,98,130.81,130.81,130.81,130.81,130.81,87.31,130.81,98,130.81];
+  R.forEach((f,i)=>{for(let k=0;k<4;k++)EV.push({b:i*4+k,k:"b",f:k%2?f*1.5:f,d:1})});
+  for(let i=0;i<LOOP*2;i++)EV.push({b:i*.5,k:"s",d:.5,v:i%2?.5:1});
+  EV.sort((x,y)=>x.b-y.b)})();
+ function play(e,t){
+  if(e.k==="m"){const d=Math.min(1.4,e.d*BEAT+.5);tone(e.f,t,d,"sine",.35,0,bgGain);tone(e.f*2,t,.3,"sine",.07,0,bgGain)}
+  else if(e.k==="b")tone(e.f,t,BEAT*.9,"triangle",.3,0,bgGain);
+  else noise(t,.07,.11*e.v,7500,2,"bandpass",bgGain)}
+ function bgTick(){
+  if(!ok()||!bgOn)return;
+  const lim=now()+2.5,c=now()-.05;
+  for(;;){const e=EV[bgI],t=bgT0+e.b*BEAT;if(t>=lim)break;if(t>=c)play(e,t);bgI++;if(bgI>=EV.length){bgI=0;bgT0+=LOOP*BEAT}}}
+ function sync(){
+  if(master)master.gain.setTargetAtTime(want?.9:0,now(),.05);
+  if(ok()&&bgOn){if(!bgTimer){bgT0=now()+.15;bgI=0;bgTimer=setInterval(bgTick,250);bgTick()}}
+  else if(bgTimer){clearInterval(bgTimer);bgTimer=null}}
+ function ui(){
+  const b=$("snd"),m=$("bgm");
+  if(b)b.textContent=want?(ok()?"🔊 ປິດສຽງ":"🔈 ແຕະເພື່ອເປີດສຽງ"):"🔇 ເປີດສຽງ";
+  if(m){m.classList.toggle("hide",!want);m.textContent=bgOn?"🎵 ປິດເພງ":"🎵 ເປີດເພງ"}
+  if(ctx)sync()}
  function init(){
   const C=window.AudioContext||window.webkitAudioContext;if(!C)return Promise.resolve();
-  if(!ctx){ctx=new C();master=ctx.createGain();master.gain.value=.9;master.connect(ctx.destination);ctx.onstatechange=ui;
+  if(!ctx){ctx=new C();master=ctx.createGain();master.gain.value=.9;master.connect(ctx.destination);
+   bgGain=ctx.createGain();bgGain.gain.value=.35;bgGain.connect(master);ctx.onstatechange=ui;
    nb=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate);const d=nb.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}
   return(ctx.state==="running"?Promise.resolve():ctx.resume()).then(ui,ui)}
  function set(v){want=v;try{localStorage.setItem("xmas.snd",v?"1":"0")}catch(e){}ui()}
- function tone(f,t,d,type,v,f2){if(!ok())return;const o=ctx.createOscillator(),g=ctx.createGain();o.type=type||"sine";o.frequency.setValueAtTime(f,t);
+ function tone(f,t,d,type,v,f2,dest){if(!ok())return;const o=ctx.createOscillator(),g=ctx.createGain();o.type=type||"sine";o.frequency.setValueAtTime(f,t);
   if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+d);
   g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(v,t+Math.min(.02,d/3));g.gain.exponentialRampToValueAtTime(.0001,t+d);
-  o.connect(g);g.connect(master);o.start(t);o.stop(t+d+.05)}
- function noise(t,d,v,fq,q,type){if(!ok())return;const s=ctx.createBufferSource(),f=ctx.createBiquadFilter(),g=ctx.createGain();
+  o.connect(g);g.connect(dest||master);o.start(t);o.stop(t+d+.05)}
+ function noise(t,d,v,fq,q,type,dest){if(!ok())return;const s=ctx.createBufferSource(),f=ctx.createBiquadFilter(),g=ctx.createGain();
   s.buffer=nb;f.type=type||"bandpass";f.frequency.value=fq;f.Q.value=q||1;g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);
-  s.connect(f);f.connect(g);g.connect(master);s.start(t,Math.random()*1.5);s.stop(t+d+.05)}
+  s.connect(f);f.connect(g);g.connect(dest||master);s.start(t,Math.random()*1.5);s.stop(t+d+.05)}
  function applause(t,d,n){for(let i=0;i<n;i++)noise(t+Math.random()*d,.04+Math.random()*.06,.07+Math.random()*.05,1500+Math.random()*3500,.8)}
  function sparkle(t,n){for(let i=0;i<n;i++)tone(1800+Math.random()*2400,t+Math.random()*1.8,.25,"sine",.05)}
  const api={
   tick(p){if(!ok())return;tone(500+p*700,now(),.05,"square",.045)}, // ติ๊กตอนสุ่ม เสียงสูงขึ้นเรื่อยๆ
   tense(i){if(!ok())return;const t=now();tone(110+i*28,t,.55,"sawtooth",.08);tone(165+i*42,t,.55,"triangle",.07);noise(t,.14,.12,200,1,"lowpass")}, // ตุบ..ตุบ ลุ้น
-  shake(ms){if(!ok())return;const t=now();for(let k=0;k*.38<ms/1000;k++){tone(95,t+k*.38,.16,"sine",.35,50);tone(72,t+k*.38+.19,.14,"sine",.25,45)}tone(220,t,ms/1000,"sine",.04,330)}, // หัวใจเต้นตอนกล่องสั่น
+  // เสียงลุ้นต่อเนื่องเส้นเดียวตลอดทั้งช่วง: เสียงครางต่ำไต่ขึ้นเรื่อยๆ + หัวใจเต้นเร็วขึ้นเรื่อยๆ จนถึงวินาทีเฉลย
+  suspense(ms){if(!ok())return;api.stopBed();const t=now(),d=ms/1000,g=ctx.createGain(),f=ctx.createBiquadFilter(),o1=ctx.createOscillator(),o2=ctx.createOscillator();
+   o1.type=o2.type="sawtooth";o1.frequency.setValueAtTime(55,t);o1.frequency.exponentialRampToValueAtTime(220,t+d);
+   o2.frequency.setValueAtTime(55.6,t);o2.frequency.exponentialRampToValueAtTime(223,t+d);
+   f.type="lowpass";f.Q.value=3;f.frequency.setValueAtTime(180,t);f.frequency.exponentialRampToValueAtTime(1800,t+d);
+   g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.05,t+.4);g.gain.exponentialRampToValueAtTime(.16,t+d);
+   o1.connect(f);o2.connect(f);f.connect(g);g.connect(master);o1.start(t);o2.start(t);o1.stop(t+d+.6);o2.stop(t+d+.6);
+   let tt=t,gap=.85;while(tt<t+d-.2){const r=(tt-t)/d;tone(80,tt,.16,"sine",.28+.22*r,45);tone(65,tt+.18,.14,"sine",.2,40);gap=Math.max(.28,gap*.93);tt+=gap}
+   bed={g}},
+  stopBed(){if(!bed||!ctx)return;try{const t=now();bed.g.gain.cancelScheduledValues(t);bed.g.gain.setValueAtTime(.16,t);bed.g.gain.exponentialRampToValueAtTime(.0001,t+.15)}catch(e){}bed=null},
+  duck(on){if(bgGain&&ctx)bgGain.gain.setTargetAtTime(on?.08:.35,now(),.25)}, // เพลงพื้นหลังค่อยลง ระหว่างลุ้น แล้วกลับมาดังเหมือนเดิม
   rumble(ms){if(!ok())return;const t=now(),d=ms/1000;for(let k=0;k*.055<d;k++)noise(t+k*.055,.05,.05+.22*(k*.055/d),400+k*20,1.2);tone(180,t,d,"sawtooth",.05,1400)}, // กลองรัว + เสียงไต่ขึ้น
   boom(){if(!ok())return;const t=now();noise(t,.6,.7,800,.5,"lowpass");tone(120,t,.5,"sine",.6,35);sparkle(t,8)},
   call(){if(!ok())return;const t=now();tone(880,t,.9,"sine",.2);tone(1760,t,.6,"sine",.06);tone(659.25,t+.28,1.2,"sine",.2);tone(1318.5,t+.28,.8,"sine",.06)}, // ปิ๊งป่อง
@@ -176,11 +215,12 @@ const SFX=(()=>{
    applause(t+1,4,120);sparkle(t+1,26)},
   host(){try{if(localStorage.getItem("xmas.snd")===null)set(true);if(want)init()}catch(e){}} // พิธีกรกดปุ่มครั้งแรก = เปิดเสียงให้เอง (ถ้ายังไม่เคยเลือก)
  };
- const b=$("snd");
+ const b=$("snd"),m=$("bgm");
  if(b)b.onclick=()=>{
   if(want&&!ok()){init();return}
   if(want){set(false);return}
   set(true);init().then(()=>{if(ok())api.call()})};
+ if(m)m.onclick=()=>{bgOn=!bgOn;try{localStorage.setItem("xmas.bgm",bgOn?"1":"0")}catch(e){}ui()};
  ["pointerdown","touchend","keydown"].forEach(e=>addEventListener(e,()=>{if(want&&(!ctx||ctx.state!=="running"))init()},{passive:true}));
  ui();
  return api})();
@@ -264,8 +304,10 @@ function renderAll(){
  renderReg();renderPlayers();renderHost();renderResults()}
 
 /* ---------- เกม / แอนิเมชัน ---------- */
+// เวลาสุ่มคงที่ ไม่ขึ้นกับจำนวนคน: (จำนวนก้าว n0 + ช่วงลุ้น tail) ≈ 6 วินาที
+const spinMs=(n0,tail)=>{let t=0;for(let k=0;k<n0;k++)t+=(45+k*k*.25)*[.6,.6,.6,.6,.6,3,4][k%7];for(let i=0;i<(tail||0);i++)t+=550+i*300;return t+(tail?900:0)};
 async function spin(list,which,finalId,show,n0,tail,hint){
- const n=(n0||24)+Math.floor(Math.random()*list.length),fi=list.findIndex(p=>p.id===finalId),rnd=()=>Math.floor(Math.random()*list.length),off=Math.floor(Math.random()*7); // เร็ว-ช้าสลับกัน
+ const n=n0||24,fi=list.findIndex(p=>p.id===finalId),rnd=()=>Math.floor(Math.random()*list.length),off=0; // เร็ว-ช้าสลับกัน
  for(let k=0;k<n;k++){show(list[(k<n-1||tail)?rnd():fi],false);SFX.tick(k/n);await sleep((45+k*k*.25)*[.6,.6,.6,.6,.6,3,4][(k+off)%7])}
  // ช่วงลุ้น: ไล่ช้าลงทีละคน หลอกให้ลุ้นก่อนหยุดจริง
  for(let i=0;i<(tail||0);i++){
@@ -302,34 +344,34 @@ function stageStatic(){
  im.classList.remove("hide");lb.textContent=gv.name+" ໄດ້ຂອງຂວັນຂອງ";im.src=imgUrl(ow,"pic");nm.textContent=ow.name;nm.className="nm win";showOwn(ow,gv)}
 async function animateCall(n){
  const gid=giverOf(n),gv=pmap[gid];if(!gv)return;
- busy=true;renderHost();
+ busy=true;renderHost();SFX.duck(true);
  const list=S.players.slice(),im=$("simg"),nm=$("snm"),lb=$("lbl"),st=$("stage");
  st.classList.remove("win");hideOwn();$("boxWrap").classList.add("hide");im.classList.remove("hide");
  if(n===1){
-  lb.textContent="ໃຜຈະໄດ້ເປີດກ່ອງເປັນຄົນທຳອິດ...";
+  lb.textContent="ໃຜຈະໄດ້ເປີດກ່ອງເປັນຄົນທຳອິດ...";SFX.suspense(spinMs(22,3));
   await spin(list,null,gid,(p,d)=>{im.src=imgUrl(p,"pic");nm.textContent=p.name;nm.className="nm"+(d?" win":"")},22,3,i=>{st.classList.add("tense");lb.textContent=["ເກືອບແລ້ວ...","ໃຜໜໍ...","ລຸ້ນໜ້ອຍ...","ໃກ້ແລ້ວ!"][i]||""});
   st.classList.remove("tense")
  }else{ // ได้ของขวัญของใคร คนนั้นเป็นคิวต่อไป
   await sleep(400);im.src=imgUrl(gv,"pic");nm.textContent=gv.name;nm.className="nm win pop"}
- SFX.call();lb.textContent="ຮອດຄິວ "+gv.name+" ແລ້ວ ກົດເປີດກ່ອງຂອງຂວັນ 🎁";st.classList.add("win");await sleep(500);
- busy=false;if(me&&gid===me.id&&navigator.vibrate)navigator.vibrate([250,120,250]);
+ SFX.stopBed();SFX.call();lb.textContent="ຮອດຄິວ "+gv.name+" ແລ້ວ ກົດເປີດກ່ອງຂອງຂວັນ 🎁";st.classList.add("win");await sleep(500);
+ SFX.duck(false);busy=false;if(me&&gid===me.id&&navigator.vibrate)navigator.vibrate([250,120,250]);
  renderAll();maybeAnimate()}
 async function animateOpen(n){
  busy=true;vis=n-1;renderResults();renderHost();
  const x=S.game.revealed[n-1],gv=pmap[x.g],ow=pmap[x.o],list=S.players.slice();
  if(!gv||!ow){busy=false;vis=n;return}
- const im=$("simg"),nm=$("snm"),lb=$("lbl"),st=$("stage"),bx=$("gbox"),bw=$("boxWrap");
+ const im=$("simg"),nm=$("snm"),lb=$("lbl"),st=$("stage"),bx=$("gbox"),bw=$("boxWrap");SFX.duck(true);SFX.suspense(2300+1200+450+spinMs(18,3));
  st.classList.remove("win");hideOwn();im.classList.add("hide");nm.textContent=gv.name;nm.className="nm";
  lb.textContent=gv.name+" ກຳລັງເປີດກ່ອງຂອງຂວັນ...";
- bx.className="gbox shake";bw.classList.remove("hide");SFX.shake(2300);await sleep(2300);
+ bx.className="gbox shake";bw.classList.remove("hide");await sleep(2300);
  bx.className="gbox shake2";SFX.rumble(1200);lb.textContent="ລຸ້ນໆໆໆ!";await sleep(1200);
  bx.className="gbox boom";burst(st);SFX.boom();await sleep(450);
  bw.classList.add("hide");im.classList.remove("hide");lb.textContent="ກຳລັງສຸ່ມຂອງຂວັນ...";nm.textContent="???";nm.className="nm";
  await spin(list,null,x.o,(p,d)=>{im.src=imgUrl(p,"pic");nm.textContent=d?ow.name:"???";nm.className="nm"+(d?" win pop":"")},18,3,i=>{st.classList.add("tense");lb.textContent=["ກຳລັງສຸ່ມຂອງຂວັນ...","ຂອງໃຜໜໍ...","ລຸ້ນໆ...","ໃກ້ແລ້ວ!"][i]||""});
  st.classList.remove("tense");
- lb.textContent=gv.name+" ໄດ້ຂອງຂວັນຂອງ";showOwn(ow,gv);st.classList.add("win");confetti();fireworks(st);SFX.win();await sleep(2400);
+ lb.textContent=gv.name+" ໄດ້ຂອງຂວັນຂອງ";showOwn(ow,gv);st.classList.add("win");confetti();fireworks(st);SFX.stopBed();SFX.win();await sleep(2400);
  if(n===S.game.total){lb.textContent="ຄົບທຸກຄົນແລ້ວ! ສຸກສັນວັນຄຣິສມາດ 🎄";confetti();fireworks(st);SFX.finale();await sleep(2800)}
- vis=n;busy=false;renderAll();maybeAnimate()}
+ SFX.duck(false);vis=n;busy=false;renderAll();maybeAnimate()}
 function maybeAnimate(){
  const g=S.game;if(busy)return;
  if(!g){lastCalled=lastStep=null;vis=0;return}

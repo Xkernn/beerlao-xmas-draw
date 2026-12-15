@@ -104,7 +104,6 @@ export class Game extends DurableObject {
 
   register(b) {
     if (!b) return J({ error: "ຂໍ້ມູນບໍ່ຖືກຕ້ອງ" }, 400);
-    if (this.getGame()) return J({ error: "ເກມເລີ່ມແລ້ວ ລົງທະບຽນເພີ່ມບໍ່ໄດ້" }, 409);
     const name = String(b.name || "").trim().slice(0, 30);
     if (!name) return J({ error: "ໃສ່ຊື່ກ່ອນ" }, 400);
     if (b.pic && !okImg(b.pic)) return J({ error: "ຮູບບໍ່ຖືກຕ້ອງ" }, 400);
@@ -121,9 +120,27 @@ export class Game extends DurableObject {
 
     if (!b.pic) return J({ error: "ຕ້ອງມີຮູບຂອງຕົນເອງ" }, 400);
     if (this.sql.exec("SELECT COUNT(*) AS c FROM players").toArray()[0].c >= 80) return J({ error: "ຜູ້ເຂົ້າຮ່ວມເຕັມແລ້ວ" }, 409);
+    const g = this.getGame();
+    if (g && g.step >= g.order.length) return J({ error: "ເກມຈົບແລ້ວ ລົງທະບຽນເພີ່ມບໍ່ໄດ້" }, 409);
     const id = rid(), token = rid() + rid();
     this.sql.exec("INSERT INTO players VALUES(?,?,?,?,?,?,?)", id, token, name, b.pic, "", now, now);
+    if (g) {
+      this.addToGame(g, id);
+      return J({ id, token, joined: true });
+    }
     return J({ id, token });
+  }
+
+  // คนที่ลงทะเบียนหลังเริ่มเกม: แทรกเข้าในวงตรงตำแหน่งสุ่ม "หลังคนที่ยังไม่ได้เปิดกล่อง" (i ตั้งแต่ step ถึงคนสุดท้าย)
+  // คนก่อนหน้าจะได้ของขวัญของคนใหม่ และคนใหม่ได้ของขวัญของคนถัดไปในวงเดิม ผลที่เฉลยไปแล้วไม่เปลี่ยน และไม่มีใครได้ของตัวเอง
+  addToGame(g, id) {
+    const n = g.order.length;
+    const i = g.step + Math.floor(Math.random() * (n - g.step));
+    const prev = g.order[i], next = g.order[(i + 1) % n];
+    g.order.splice(i + 1, 0, id);
+    g.assign[prev] = id;
+    g.assign[id] = next;
+    this.setGame(g);
   }
 
   start() {

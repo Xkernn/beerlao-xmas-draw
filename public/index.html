@@ -89,6 +89,8 @@ h3{font:700 22px "Noto Sans Lao","Noto Sans Thai",sans-serif;margin:0 0 12px;col
 footer{text-align:center;margin-top:34px}
 .sndbar{position:fixed;top:calc(env(safe-area-inset-top,0px) + 10px);right:10px;z-index:5;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
 .snd{background:rgba(0,0,0,.4)}
+#toasts{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 18px);z-index:9;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none}
+.toast{background:var(--gold2);color:var(--g0);font:700 18px "Noto Sans Lao","Noto Sans Thai",sans-serif;padding:10px 20px;border-radius:99px;box-shadow:0 6px 20px rgba(0,0,0,.45);max-width:90vw;text-align:center;animation:pop .5s}
 .hide{display:none!important}
 @media (prefers-reduced-motion:reduce){.bubbles,.fall,.pt,.fw{display:none}.shake,.shake2,.stage.tense img{animation:none}.stage.win img{animation:none}}
 </style>
@@ -240,6 +242,8 @@ const SFX=(()=>{
  return api})();
 let S={players:[],game:null},pmap={},me=null,hostKey="",pics={f1:null},busy=false,lastCalled=null,lastStep=null,vis=0,filled=false,pre={};
 try{me=JSON.parse(localStorage.getItem("xmas.me")||"null");hostKey=sessionStorage.getItem("xmas.key")||""}catch(e){}
+let knownIds=null;
+function toast(t){let b=$("toasts");if(!b){b=el("div");b.id="toasts";document.body.appendChild(b)}const d=el("div","toast",t);b.appendChild(d);setTimeout(()=>d.remove(),5000)}
 const imgUrl=(p,w)=>"/api/img/"+p.id+"/"+w+"?v="+p.v;
 
 async function api(path,method,body){
@@ -270,15 +274,16 @@ $("save").onclick=async()=>{
  $("save").disabled=true;
  try{const r=await api("/api/register","POST",{id:me&&me.id,token:me&&me.token,name,pic:pics.f1});
   me={id:r.id,token:r.token};localStorage.setItem("xmas.me",JSON.stringify(me));pics={f1:null};
-  say("ລົງທະບຽນຮຽບຮ້ອຍແລ້ວ ✓ ລໍຖ້າພິທີກອນເລີ່ມເກມ",true);await refresh()}
+  if(r.joined)toast("ເຈົ້າເຂົ້າຮ່ວມເກມແລ້ວ ✓ ລໍຖ້າຮອດຄິວຂອງເຈົ້າ");say(r.joined?"ລົງທະບຽນຮຽບຮ້ອຍແລ້ວ ✓ ເຈົ້າເຂົ້າຮ່ວມເກມແລ້ວ":"ລົງທະບຽນຮຽບຮ້ອຍແລ້ວ ✓ ລໍຖ້າພິທີກອນເລີ່ມເກມ",true);await refresh()}
  catch(e){say(e.message)}
  $("save").disabled=false};
 
 /* ---------- แสดงผล ---------- */
 function renderReg(){
  const mine=me&&pmap[me.id],g=S.game;
- $("reg").classList.toggle("hide",!!g);
- $("regT").textContent=mine?"ເຈົ້າລົງທະບຽນແລ້ວ (ແກ້ໄຂໄດ້ກ່ອນເລີ່ມເກມ)":"ລົງທະບຽນເຂົ້າຮ່ວມ";
+ const over=g&&g.step>=g.total; // ระหว่างเกม: โชว์ฟอร์มเฉพาะคนที่ยังไม่ได้ลงทะเบียน (ไม่โชว์บนจอพิธีกร/จอใหญ่ และไม่โชว์เมื่อเกมจบแล้ว)
+ $("reg").classList.toggle("hide",!!g&&(!!mine||over||!!S.hostOk));
+ $("regT").textContent=mine?"ເຈົ້າລົງທະບຽນແລ້ວ (ແກ້ໄຂໄດ້ກ່ອນເລີ່ມເກມ)":(g?"ລົງທະບຽນເຂົ້າຮ່ວມ (ເກມເລີ່ມແລ້ວ ເຂົ້າຮ່ວມໄດ້ເລີຍ)":"ລົງທະບຽນເຂົ້າຮ່ວມ");
  $("save").textContent=mine?"ບັນທຶກການແກ້ໄຂ":"ລົງທະບຽນ";
  if(mine&&!filled){filled=true;$("nm").value=mine.name;setPrev("p1",imgUrl(mine,"pic"))}}
 function renderPlayers(){
@@ -416,7 +421,9 @@ $("next").onclick=async()=>{SFX.host();$("next").disabled=true;try{const g=S.gam
 $("openBtn").onclick=async()=>{$("openBtn").disabled=true;try{await api("/api/open","POST",{id:me.id,token:me.token});await refresh()}catch(e){alert(e.message)}$("openBtn").disabled=false};
 $("reset").onclick=async()=>{if(confirm("ລ້າງເກມແລ້ວເລີ່ມໃໝ່? (ລາຍຊື່ຍັງຢູ່)")){try{await api("/api/host/reset","POST");await refresh()}catch(e){alert(e.message)}}};
 
-async function refresh(){const keep=S.hostOk;S=await api("/api/state");S.hostOk=keep;renderAll();maybeAnimate()}
+async function refresh(){const keep=S.hostOk,old=knownIds;S=await api("/api/state");S.hostOk=keep;
+ if(old&&S.game)S.players.forEach(p=>{if(!old.has(p.id)&&!(me&&p.id===me.id))toast("🎉 "+p.name+" ເຂົ້າຮ່ວມເກມແລ້ວ")}); // ประกาศคนที่เข้าร่วมกลางเกม
+ knownIds=new Set(S.players.map(p=>p.id));renderAll();maybeAnimate()}
 async function loop(){try{await refresh()}catch(e){$("cnt").textContent="ເຊື່ອມຕໍ່ບໍ່ໄດ້ ກຳລັງລອງໃໝ່..."}setTimeout(loop,2200)}
 (async()=>{if(hostKey){try{await api("/api/host/check","POST");S.hostOk=true}catch(e){hostKey=""}}loop()})();
 </script>

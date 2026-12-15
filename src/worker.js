@@ -85,7 +85,6 @@ export class Game extends DurableObject {
         called: g.called,
         total: g.order.length,
         current: g.called > g.step ? g.order[g.step] : null,
-        upcoming: g.step > 0 && g.called === g.step && g.step < g.order.length ? g.order[g.step] : null,
         callAge: Date.now() - g.callAt,
         openAge: Date.now() - g.openAt,
         revealed: g.order.slice(0, g.step).map((x) => ({ g: x, o: g.assign[x] })),

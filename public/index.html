@@ -206,7 +206,9 @@ function renderHost(){
  $("nextBar").classList.toggle("hide",!(ok&&g));
  if(g){const waiting=g.called>g.step,done=g.step>=g.total,cp=pmap[g.current];
   $("next").disabled=busy||done;
-  $("next").textContent=done?"เฉลยครบทุกคนแล้ว 🎉":waiting?"เปิดกล่องแทน "+(cp?cp.name:""):(g.step?"ไปคิวต่อไป: "+(pmap[g.upcoming]?pmap[g.upcoming].name:""):"สุ่มคนแรก")}
+  // ห้ามโชว์ชื่อ/สถานะที่เป็นผลเฉลย จนกว่าแอนิเมชันเปิดกล่องจะจบ (vis>=step และไม่ busy)
+  const shown=!busy&&vis>=g.step,last=g.step>0&&g.revealed[g.step-1],nx=last&&pmap[last.o];
+  $("next").textContent=waiting?"เปิดกล่องแทน "+(cp?cp.name:""):(g.step&&!shown)?"กำลังเปิดกล่อง...":done?"เฉลยครบทุกคนแล้ว 🎉":(g.step?"ไปคิวต่อไป: "+(nx?nx.name:""):"สุ่มคนแรก")}
  $("openBar").classList.toggle("hide",!(g&&!busy&&me&&g.current===me.id))}
 function renderAll(){
  pmap={};S.players.forEach(p=>pmap[p.id]=p);
